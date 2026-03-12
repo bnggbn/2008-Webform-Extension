@@ -74,6 +74,15 @@
       },
       "contentName": "source.js.embedded.html",
       "patterns": [
+        {
+          "comment": "JS regex literal containing ASP; treat as opaque to prevent ASP patterns from matching inside.",
+          "begin": "/(?=[^/\\n]*<%)",
+          "end": "/[gimsuy]*",
+          "name": "string.regexp.js",
+          "patterns": [
+            { "match": "[^/\\\\]+|\\\\." }
+          ]
+        },
         { "include": "#aspComment" },
         { "include": "#aspInlineExpression" },
         { "include": "#aspBlock" },

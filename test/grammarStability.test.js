@@ -33,3 +33,23 @@ test('grammar keeps string fragment rule that excludes closing quote when ASP is
   const hasSafeFragmentRule = nestedPatterns.some(pattern => pattern.match === '[^<"\\n]+');
   assert.equal(hasSafeFragmentRule, true);
 });
+
+test('grammar has regex literal interception rule before ASP patterns in scriptBlock', () => {
+  const grammar = JSON.parse(fs.readFileSync(grammarPath, 'utf8'));
+
+  const scriptPatterns = grammar.repository.scriptBlock.patterns || [];
+  const regexRule = scriptPatterns.find(p => p.begin === '/(?=[^/\\n]*<%)');
+  assert.ok(regexRule, 'regex literal interception rule should exist');
+  assert.equal(regexRule.end, '/[gimsuy]*');
+  assert.equal(regexRule.name, 'string.regexp.js');
+
+  // inner patterns must handle escaped slashes so \/ does not trigger end early
+  const innerPatterns = regexRule.patterns || [];
+  const hasEscapeHandler = innerPatterns.some(p => p.match === '[^/\\\\]+|\\\\.');
+  assert.equal(hasEscapeHandler, true, 'escaped slash handler should exist');
+
+  // must appear before aspComment / aspInlineExpression to get first pick
+  const regexIdx = scriptPatterns.indexOf(regexRule);
+  const aspCommentIdx = scriptPatterns.findIndex(p => p.include === '#aspComment');
+  assert.ok(regexIdx < aspCommentIdx, 'regex rule should come before aspComment');
+});
