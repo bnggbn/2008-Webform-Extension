@@ -1,97 +1,103 @@
-import { getAttributeLanguage, shouldProjectTag } from './embeddedLanguageResolver';
-import { readAttributes, readOpenTag } from './htmlOpenTagParser';
+﻿import { getAttributeLanguage, shouldProjectTag } from './embeddedLanguageResolver';
+import { ParsedAttribute, ParsedOpenTag, readAttribute, readAttributes, readOpenTag, serverTagEnd } from './htmlOpenTagParser';
 import { EmbeddedRegion } from './types';
 
-export function parseAspxEmbeddedRegions(documentText: string): EmbeddedRegion[] {
-  const tagBodyRegions = [
-    ...findTagBodyRegions(documentText, 'script'),
-    ...findTagBodyRegions(documentText, 'style'),
-  ];
+type MarkupVisitor = {
+  tag?: (tag: ParsedOpenTag) => void;
+  directive?: (name: string, attributes: ParsedAttribute[]) => void;
+  unclosedServerTag?: (start: number) => void;
+};
 
-  return [
-    ...tagBodyRegions,
-    ...findAttributeRegions(documentText, tagBodyRegions),
-  ].sort((left, right) => left.documentStart - right.documentStart);
-}
-
-function findTagBodyRegions(documentText: string, tagName: 'script' | 'style'): EmbeddedRegion[] {
+export function parseAspxEmbeddedRegions(documentText: string, visitor?: MarkupVisitor): EmbeddedRegion[] {
   const regions: EmbeddedRegion[] = [];
-  const pattern = new RegExp(`<${tagName}\\b[^>]*>[\\s\\S]*?<\\/${tagName}\\s*>`, 'gi');
-
-  for (const match of documentText.matchAll(pattern)) {
-    const rawTag = match[0];
-    const fullMatchStart = match.index ?? 0;
-    const openTagEnd = rawTag.indexOf('>') + 1;
-    const closeTagStart = rawTag.toLowerCase().lastIndexOf(`</${tagName}`);
-
-    if (openTagEnd <= 0 || closeTagStart < 0) {
-      continue;
-    }
-
-    const openTag = rawTag.slice(0, openTagEnd);
-    if (!shouldProjectTag(tagName, openTag)) {
-      continue;
-    }
-
-    const originalText = rawTag.slice(openTagEnd, closeTagStart);
-    const documentStart = fullMatchStart + openTagEnd;
-    regions.push({
-      language: tagName === 'script' ? 'javascript' : 'css',
-      documentStart,
-      documentEnd: documentStart + originalText.length,
-      originalText,
-      hasServerTags: /<%[\s\S]*?%>/.test(originalText),
-      source: 'tag-body',
-      containerTag: tagName,
-    });
-  }
-
-  return regions;
-}
-
-function findAttributeRegions(documentText: string, excludedRegions: EmbeddedRegion[]): EmbeddedRegion[] {
-  const regions: EmbeddedRegion[] = [];
-  const excludedRanges = excludedRegions.map(region => ({
-    start: region.documentStart,
-    end: region.documentEnd,
-  }));
-
+  const closingTag = /<\/([a-z]+)\s*>/gi;
   let cursor = 0;
-  while (cursor < documentText.length) {
-    const openTag = readOpenTag(documentText, cursor);
-    if (!openTag) {
+  while ((cursor = documentText.indexOf('<', cursor)) >= 0) {
+    if (documentText.startsWith('<%', cursor)) {
+      const end = serverTagEnd(documentText, cursor);
+      if (end === undefined) {
+        visitor?.unclosedServerTag?.(cursor);
+      }
+      if (visitor?.directive && end !== undefined && documentText.startsWith('<%@', cursor)) {
+        const directive = /^(\s*)([a-z][\w-]*)/i.exec(documentText.slice(cursor + 3, end - 2));
+        if (directive) {
+          const tagStart = cursor + 3 + directive[1].length - 1;
+          const tag = '<' + documentText.slice(tagStart + 1, end - 2) + '>';
+          visitor.directive(directive[2].toLowerCase(), readAttributes(tag)
+            .map(attribute => ({ ...attribute, valueStart: tagStart + attribute.valueStart })));
+        }
+      }
+      cursor = end ?? documentText.length;
+      continue;
+    }
+    if (documentText.startsWith('<!--', cursor)) {
+      const end = documentText.indexOf('-->', cursor + 4);
+      cursor = end < 0 ? documentText.length : end + 3;
+      continue;
+    }
+    const tag = readOpenTag(documentText, cursor);
+    if (!tag) {
       cursor++;
       continue;
     }
-
-    cursor = openTag.end;
-    if (isInsideExcludedRange(openTag.start, excludedRanges) || openTag.raw.startsWith('</')) {
-      continue;
-    }
-
-    for (const attribute of readAttributes(openTag.raw)) {
+    cursor = tag.end;
+    visitor?.tag?.(tag);
+    const name = tag.name.toLowerCase();
+    for (const attribute of readAttributes(tag.raw)) {
       const language = getAttributeLanguage(attribute.name.toLowerCase());
-      if (!language || !/<%[\s\S]*?%>/.test(attribute.value)) {
+      if (!language || name.includes(':')) {
         continue;
       }
-
-      const documentStart = openTag.start + attribute.valueStart;
+      const documentStart = tag.start + attribute.valueStart;
       regions.push({
         language,
         documentStart,
         documentEnd: documentStart + attribute.value.length,
         originalText: attribute.value,
-        hasServerTags: true,
+        hasServerTags: attribute.value.includes('<%'),
         source: 'attribute',
-        containerTag: openTag.name,
+        containerTag: tag.name,
         attributeName: attribute.name,
       });
     }
+    if ((name !== 'script' && name !== 'style') || tag.raw.endsWith('/>')) {
+      continue;
+    }
+    closingTag.lastIndex = cursor;
+    let close = closingTag.exec(documentText);
+    let serverStart = documentText.indexOf('<%', cursor);
+    while (close) {
+      if (serverStart >= 0 && serverStart < close.index) {
+        const end = serverTagEnd(documentText, serverStart);
+        if (end !== undefined) {
+          serverStart = documentText.indexOf('<%', end);
+          if (end > close.index) {
+            closingTag.lastIndex = end;
+            close = closingTag.exec(documentText);
+          }
+          continue;
+        }
+      }
+      if (close[1].toLowerCase() === name) {
+        break;
+      }
+      close = closingTag.exec(documentText);
+    }
+    const documentEnd = close?.index ?? documentText.length;
+    if (shouldProjectTag(name, tag.raw)) {
+      const originalText = documentText.slice(cursor, documentEnd);
+      regions.push({
+        language: name === 'script' ? 'javascript' : 'css',
+        documentStart: cursor,
+        documentEnd,
+        originalText,
+        hasServerTags: originalText.includes('<%'),
+        source: 'tag-body',
+        containerTag: name,
+        isModule: name === 'script' && readAttribute(tag.raw, 'type')?.toLowerCase() === 'module',
+      });
+    }
+    cursor = close ? closingTag.lastIndex : documentText.length;
   }
-
   return regions;
-}
-
-function isInsideExcludedRange(offset: number, ranges: Array<{ start: number; end: number }>): boolean {
-  return ranges.some(range => offset >= range.start && offset < range.end);
 }

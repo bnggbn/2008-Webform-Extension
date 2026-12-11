@@ -15,18 +15,17 @@ export class WorkspaceScanner {
   constructor(private readonly settings: WebFormsSettings) {}
 
   async refresh(): Promise<void> {
+    const folders = vscode.workspace.workspaceFolders ?? [];
+    const files = (await Promise.all(folders.map(folder => this.collectFiles(folder)))).flat();
     this.byMarkup.clear();
     this.byCodeBehind.clear();
     this.byDesigner.clear();
     this.knownCodeFiles.clear();
 
-    for (const folder of vscode.workspace.workspaceFolders || []) {
-      const files = await this.collectFiles(folder);
-
-      for (const filePath of files) {
-        if (isRelevantCodeFile(filePath)) {
-          this.knownCodeFiles.add(filePath);
-        }
+    for (const filePath of files) {
+      if (isRelevantCodeFile(filePath)) {
+        this.knownCodeFiles.add(filePath);
+      } else {
         const entry = this.buildEntry(filePath);
         if (entry) {
           this.indexEntry(entry);
@@ -115,19 +114,19 @@ export class WorkspaceScanner {
       return entry ? this.enrichEntry(entry) : undefined;
     }
 
-    const entry = resolveWebFormEntry(filePath);
-    return entry ? this.enrichEntry(entry) : undefined;
+    const entry = isRelevantCodeFile(filePath) ? resolveWebFormEntry(filePath) : undefined;
+    return entry ? this.buildEntry(entry.markupPath) : undefined;
   }
 
   private async collectFiles(folder: vscode.WorkspaceFolder): Promise<string[]> {
-    const uris = await vscode.workspace.findFiles(
-      new vscode.RelativePattern(folder, this.settings.includeGlobsPattern),
+    const matches = await Promise.all(this.settings.includeGlobs.map(glob => vscode.workspace.findFiles(
+      new vscode.RelativePattern(folder, glob),
       this.settings.excludeGlobsPattern
-    );
+    )));
 
-    return uris
+    return [...new Set(matches.flat()
       .map(uri => uri.fsPath)
-      .filter(filePath => (isMarkupFile(filePath) || isRelevantCodeFile(filePath)) && !this.shouldSkipCodeFile(filePath));
+      .filter(filePath => (isMarkupFile(filePath) || isRelevantCodeFile(filePath)) && !this.shouldSkipCodeFile(filePath)))];
   }
 
   private shouldSkipCodeFile(filePath: string): boolean {

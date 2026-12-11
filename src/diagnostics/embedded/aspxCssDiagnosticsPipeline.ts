@@ -18,7 +18,7 @@ export class AspxCssDiagnosticsPipeline {
       getRuleSettingValue: () => settings.rules.embeddedCssParseError,
       isDiagnosticsEnabled: () => settings.enableDiagnostics,
       getProjectedRegions: text => projectAspxEmbeddedRegions(text)
-        .filter(region => region.language === 'css' && region.hasServerTags),
+        .filter(region => region.language === 'css'),
       collectDiagnostics: text => collectProjectedCssDiagnostics(text),
     });
   }

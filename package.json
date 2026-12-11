@@ -1,9 +1,13 @@
 {
   "name": "vscodefor08",
   "displayName": "WebForms Helper for VS2008",
-  "description": "Navigation-first helper for legacy ASP.NET WebForms / WebSite projects.",
+  "description": "WebForms navigation and mixed-language editing for legacy ASP.NET projects.",
   "version": "0.0.1",
   "publisher": "bnggbn",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/bnggbn/2008-Webform-Extension.git"
+  },
   "engines": {
     "vscode": "^1.90.0"
   },
@@ -192,11 +196,27 @@
   "scripts": {
     "build": "tsc -p .",
     "watch": "tsc -watch -p .",
-    "test": "npm run build && node --test test/**/*.test.js"
+    "test": "npm run build && node --test test/**/*.test.js",
+    "vscode:prepublish": "npm run build",
+    "test:integration": "npm run build && node test/integration/run.js",
+    "package": "vsce package"
   },
   "devDependencies": {
-    "@types/node": "^20.17.0",
-    "@types/vscode": "^1.90.0",
-    "typescript": "^5.5.4"
+    "@types/node": "20.19.35",
+    "@types/vscode": "1.90.0",
+    "@vscode/test-electron": "^3.1.0",
+    "@vscode/vsce": "4.1.1",
+    "vscode-oniguruma": "^2.0.1",
+    "vscode-textmate": "^9.4.1"
+  },
+  "dependencies": {
+    "typescript": "^5.5.4",
+    "vscode-css-languageservice": "^6.3.10",
+    "vscode-html-languageservice": "^5.6.2"
+  },
+  "overrides": {
+    "@vscode/vsce@4.1.1": {
+      "minimatch": "11.0.12"
+    }
   }
 }

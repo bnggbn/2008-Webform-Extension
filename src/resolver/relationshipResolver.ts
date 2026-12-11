@@ -9,7 +9,10 @@ export function resolveWebFormEntry(filePath: string, directive?: DirectiveInfo)
     const codeBehindPath = directive?.codeFile
       ? path.resolve(path.dirname(filePath), directive.codeFile)
       : undefined;
-    const designerPath = filePath.replace(/\.(aspx|ascx|master|ashx|asmx)$/i, '.designer.cs');
+    const standardDesigner = filePath + '.designer.cs';
+    const alternateDesigner = filePath.replace(/\.(aspx|ascx|master|ashx|asmx)$/i, '.designer.cs');
+    const designerPath = [standardDesigner, alternateDesigner].find(candidate => fs.existsSync(candidate))
+      ?? (directive?.codeBehindDirective ? standardDesigner : undefined);
 
     return {
       kind: directive?.kind || detectWebFormKind(filePath),
@@ -34,7 +37,7 @@ export function resolveWebFormEntry(filePath: string, directive?: DirectiveInfo)
       kind: detectWebFormKind(markupPath),
       markupPath,
       codeBehindPath: filePath.endsWith('.designer.cs') ? filePath.replace(/\.designer\.cs$/i, '.cs') : filePath,
-      designerPath: markupPath.replace(/\.(aspx|ascx|master|ashx|asmx)$/i, '.designer.cs'),
+      designerPath: markupPath + '.designer.cs',
       serverControlIds: [],
       designerFieldNames: [],
     };

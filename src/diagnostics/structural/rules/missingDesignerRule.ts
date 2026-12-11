@@ -12,7 +12,8 @@ export class MissingDesignerRule implements StructuralRule {
 
   evaluate(context: RuleContext): RuleDiagnostic[] {
     const { entry } = context;
-    if (!entry.designerPath || fs.existsSync(entry.designerPath)) {
+    if (this.settings.rules.missingDesigner === 'off' || !entry.codeBehindDirective ||
+        !entry.designerPath || fs.existsSync(entry.designerPath)) {
       return [];
     }
 

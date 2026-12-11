@@ -2,3 +2,17 @@ src/
 tsconfig.json
 WEBFORMS_EXTENSION_ARCHITECTURE.md
 *.ts
+test/
+.vscode-test/
+.github/
+.vscode/
+debug.log
+dist/**/*.map
+node_modules/typescript/bin/**
+node_modules/typescript/lib/*tsc.js
+node_modules/typescript/lib/*tsserver*.js
+node_modules/typescript/lib/typingsInstaller.js
+node_modules/typescript/lib/_typingsInstaller.js
+node_modules/typescript/lib/watchGuard.js
+node_modules/typescript/lib/*/diagnosticMessages.generated.json
+node_modules/vscode-{html,css}-languageservice/lib/esm/**

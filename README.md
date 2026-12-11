@@ -1,110 +1,38 @@
 # WebForms Helper for VS2008
 
-VS Code extension prototype for legacy ASP.NET WebForms / WebSite projects.
+在 VS Code 維護 ASP.NET WebForms 專案。適用於 .NET Framework 3.5、C# 3.0 時代的 WebSite 和 Web Application。基本編輯功能需要 VS Code 1.90 以上。
 
-Current features:
+## 導航與編輯
 
-- WebForms related-file navigation
-- structural diagnostics for common WebForms file relationship issues
-- legacy C# compatibility diagnostics for syntax that Roslyn may not flag when targeting older environments
-- custom `webforms-aspx` language takeover for `.aspx`, `.ascx`, and `.master`
-- ASPX single grammar for ASP.NET server tags in HTML/JS/CSS contexts (no injection grammar)
-- WebForms ASPX snippets for common directives and server controls
-- in-memory ASPX embedded-region projection for JS/CSS-aware analysis with stable offset mapping
-- embedded JavaScript parse diagnostics for server-tag-heavy script/attribute regions
-- embedded CSS parse diagnostics for server-tag-heavy style/attribute regions (custom hand-written CSS validator)
-- embedded JavaScript document symbols (Outline), definition lookup, references, and hover
-- debug logging for embedded language diagnostics (`webformsHelper.debug.embeddedLanguageLogs`)
+| 位置 | 支援的操作 |
+| --- | --- |
+| ASPX、ASCX、MASTER 的內嵌 JavaScript 與 HTML 事件屬性 | F12、尋找參考、Hover、IntelliSense |
+| 靜態連結的外部 JavaScript | 頁面可跳到外部宣告。外部檔案在各引用頁面都指向同一個內嵌宣告時，可反向導航 |
+| MasterPageFile、Register Src、已註冊的 User Control 標籤、CodeFile、CodeBehind、靜態 script src 與 stylesheet href | F12 開啟對應檔案 |
+| Server Control 事件、直接存取成員或呼叫無參數方法的 Server Expression | 安裝可提供 C# 文件符號的語言服務後，F12 可跳到 Code Behind 中唯一的直接宣告 |
+| Code Behind 的 this.ControlId | 在 C# 語言服務可辨識類別時，F12 可跳到 Web Application Designer 欄位，或 WebSite 標記中唯一且無範本歧義的控制項 ID |
+| HTML 與內嵌 CSS | Hover、IntelliSense。HTML 的同頁連結與 label for 可跳到靜態 ID。同一 CSS 區塊內，語言服務支援的符號也可使用 F12 與尋找參考 |
 
-Current commands:
+在 VS Code 開啟包含頁面、Master Page 和 User Control 的工作區。以工作區資料夾作為 `~/` 與網站根路徑的解析起點。命令面板中的 **WebForms: Go to Code Behind**、**Go to Markup** 和 **Go to Designer** 也可在相關檔案之間切換。
 
-- `WebForms: Go to Code Behind`
-- `WebForms: Go to Markup`
-- `WebForms: Go to Designer`
-- `WebForms: Refresh Relationships`
+擴充功能提供混合語法上色、JS/CSS 語法診斷、部分未關閉 Server Tag 診斷，以及 WebForms 檔案關聯提示。預設的 C# 相容性設定會提示字串插值、`nameof` 和 null 條件運算子。完整 C# 版本檢查仍由專案編譯器負責。維護 .NET Framework 專案時可選擇讓 Microsoft C# 擴充功能載入專案。 [Microsoft C# Dev Kit FAQ](https://code.visualstudio.com/docs/csharp/cs-dev-kit-faq)
 
-## Embedded JavaScript Features
+檢視 [架構與限制](WEBFORMS_EXTENSION_ARCHITECTURE.md) 了解動態輸出、跨頁符號與 C# 導航的適用範圍。
 
-Current embedded JavaScript editor features on `.aspx` / `.ascx` / `.master` (registered via `**/*.{aspx,ascx,master,ashx,asmx}` document filter):
+## 建置與測試
 
-- parse diagnostics for projected JS regions that contain server tags
-- document symbols for local functions/variables in embedded script blocks
-- same-file definition lookup (`F12`) for projected symbols
-- references lookup (`Shift+F12`) for projected symbols
-- cross-file definition/references from `.aspx/.ascx/.master` into externally referenced `<script src=\"...\">` JavaScript files
-- hover for projected symbols
+開發使用 Node.js 26 LTS 的最新安全修補版。CI 在 Node 24 與 26 安裝鎖定依賴、建置、測試及打包。使用者安裝 VSIX 後，由 VS Code 內建的 Node.js 執行擴充功能。最低支援 VS Code 1.90.0，其桌面 Extension Host 使用 Node 20.9.0。擴充功能使用 CommonJS 與 ES2020，VS Code API 型別固定於 1.90.0。Node 型別使用相容於 TypeScript 5.9 的 20.x 宣告，實際可用 API 以最低版 Extension Host 測試為準。
 
-Note:
+Windows PowerShell 使用以下指令。Linux 與 macOS 使用 `npm`。整合測試預設下載穩定版 VS Code，可設定 `WEBFORMS_VSCODE_VERSION=1.90.0` 測試最低版本，或透過 `WEBFORMS_VSCODE_EXECUTABLE` 指定執行檔。Linux 的無桌面環境使用 `xvfb-run -a` 執行整合測試。
 
-- completion provider code exists but is intentionally not registered (import not present in `extension.ts`) to avoid noisy auto-popup behavior in legacy maintenance workflows.
-
-## Compatibility Diagnostics
-
-The extension can flag newer C# syntax that is invalid in older Visual Studio / C# language environments.
-
-Currently supported compatibility rules:
-
-- string interpolation: `$"..."`
-- `nameof(...)`
-- null-conditional access: `?.` and `?[]`
-
-### Compatibility Profiles
-
-Use `webformsHelper.compatibility.profile` to select a legacy environment profile:
-
-- `vs2005` -> C# 2.0
-- `vs2008` -> C# 3.0
-- `vs2010` -> C# 4.0
-- `vs2012` -> C# 5.0
-- `vs2013` -> C# 5.0
-- `vs2015` -> C# 6.0
-- `custom` -> use `webformsHelper.compatibility.csharpLanguageVersion`
-
-Example workspace settings:
-
-```json
-{
-  "webformsHelper.compatibility.profile": "vs2008",
-  "webformsHelper.rules.unsupportedStringInterpolation": "error",
-  "webformsHelper.rules.unsupportedNameofExpression": "error",
-  "webformsHelper.rules.unsupportedNullConditionalAccess": "error",
-  "webformsHelper.rules.embeddedJavaScriptParseError": "warning",
-  "webformsHelper.rules.embeddedCssParseError": "warning"
-}
+```powershell
+npm.cmd ci
+npm.cmd test
+npm.cmd run test:integration
+npm.cmd run package -- --out extension.vsix
+npm.cmd audit
+npm.cmd audit --omit=dev
 ```
 
-Custom language version example:
-
-```json
-{
-  "webformsHelper.compatibility.profile": "custom",
-  "webformsHelper.compatibility.csharpLanguageVersion": "4.0"
-}
-```
-
-## Structural Diagnostics
-
-Current structural diagnostics:
-
-- missing code-behind file
-- missing designer file
-- missing `Inherits`
-
-## Syntax and Snippets
-
-- custom grammar: `syntaxes/webforms-aspx.tmLanguage.json`
-- snippet bundle: `snippets/webforms-aspx.code-snippets`
-
-Known limitation:
-
-- TextMate scope interactions in mixed ASPX + embedded JS/CSS strings can still require iterative tuning on real-world legacy markup patterns.
-- Current mitigation: inside quoted JS/CSS/HTML segments containing server tags, ASP patterns are matched first, then only non-ASP text is assigned string scope.
-
-## Development
-
-```bash
-npm install
-npm run build
-```
-
-Then press `F5` in VS Code to launch the Extension Development Host.
+設定 `WEBFORMS_VSIX` 為套件路徑時，整合測試會將 VSIX 安裝到暫存設定檔，並測試已安裝的版本。
+設定 `WEBFORMS_CSHARP_EXTENSION_PATHS` 時，測試會啟用指定的本機 Microsoft C# 與 .NET Runtime 擴充功能。Windows 路徑以分號分隔，Linux 和 macOS 以冒號分隔。一般 CI 測試使用文件符號測試 Provider。

@@ -1,5 +1,5 @@
-import * as vscode from 'vscode';
-import { DEFAULT_INCLUDE_GLOBS, toGlobPattern } from '../utils/globUtils';
+﻿import * as vscode from 'vscode';
+import { DEFAULT_INCLUDE_GLOBS } from '../utils/globUtils';
 
 export type RuleLevel = 'error' | 'warning' | 'information' | 'hint' | 'off';
 export type CompatibilityProfile = 'vs2005' | 'vs2008' | 'vs2010' | 'vs2012' | 'vs2013' | 'vs2015' | 'custom';
@@ -12,7 +12,6 @@ export type WebFormsSettings = {
   };
   includeGlobs: string[];
   excludeGlobs: string[];
-  includeGlobsPattern: string;
   excludeGlobsPattern: string;
   compatibility: {
     profile: CompatibilityProfile;
@@ -48,7 +47,6 @@ export function loadSettings(): WebFormsSettings {
     },
     includeGlobs: config.get<string[]>('includeGlobs', DEFAULT_INCLUDE_GLOBS),
     excludeGlobs,
-    includeGlobsPattern: toGlobPattern(config.get<string[]>('includeGlobs', DEFAULT_INCLUDE_GLOBS)),
     excludeGlobsPattern: `{${excludeGlobs.join(',')}}`,
     compatibility: {
       profile: config.get<CompatibilityProfile>('compatibility.profile', 'vs2008'),

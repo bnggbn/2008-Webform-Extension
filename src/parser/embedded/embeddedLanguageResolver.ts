@@ -17,7 +17,7 @@ const JAVASCRIPT_LANGUAGES = new Set([
 ]);
 
 export function shouldProjectTag(tagName: 'script' | 'style', openTag: string): boolean {
-  if (/\brunat\s*=\s*(['"]?)server\1/i.test(openTag)) {
+  if (readAttribute(openTag, 'runat')?.toLowerCase() === 'server') {
     return false;
   }
 

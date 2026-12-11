@@ -4,8 +4,9 @@ import { DiagnosticEngine } from './diagnostics/diagnosticEngine';
 import { logOutput } from './logging/outputChannel';
 import { EmbeddedJavaScriptDefinitionProvider } from './navigation/embeddedJavaScriptDefinitionProvider';
 import { EmbeddedJavaScriptDocumentSymbolProvider } from './navigation/embeddedJavaScriptDocumentSymbolProvider';
-import { EmbeddedJavaScriptHoverProvider } from './navigation/embeddedJavaScriptHoverProvider';
-import { EmbeddedJavaScriptReferenceProvider } from './navigation/embeddedJavaScriptReferenceProvider';
+import { EmbeddedWebProvider } from './navigation/embeddedWebProvider';
+import { WebFormsResourceDefinitionProvider } from './navigation/webFormsResourceDefinitionProvider';
+import { WebFormsCSharpDefinitionProvider } from './navigation/webFormsCSharpDefinitionProvider';
 import { registerCommands } from './navigation/commands';
 import { WebFormsCodeLensProvider } from './navigation/codeLensProvider';
 import { RelatedFilesTreeProvider } from './navigation/relatedFilesTree';
@@ -19,19 +20,19 @@ export function activate(context: vscode.ExtensionContext): void {
   const treeProvider = new RelatedFilesTreeProvider(scanner);
   const diagnostics = new DiagnosticEngine(settings, scanner);
   const watcher = new FileWatcher(scanner, diagnostics, treeProvider);
+  const javascript = new EmbeddedJavaScriptDefinitionProvider(scanner);
+  const web = new EmbeddedWebProvider();
+  const resources = new WebFormsResourceDefinitionProvider();
+  const markup: vscode.DocumentSelector = { language: 'webforms-aspx', scheme: 'file' };
 
   registerCommands(context, scanner, treeProvider);
 
-  context.subscriptions.push(
-    vscode.languages.registerCodeLensProvider(
-      [
-        { language: 'webforms-aspx', scheme: 'file' },
-        { pattern: '**/*.{aspx,ascx,master,ashx,asmx}' },
-        { pattern: '**/*.cs' },
-      ],
+  if (settings.enableCodeLens) {
+    context.subscriptions.push(vscode.languages.registerCodeLensProvider(
+      [markup, { pattern: '**/*.{ashx,asmx}' }, { pattern: '**/*.cs' }],
       new WebFormsCodeLensProvider(scanner)
-    )
-  );
+    ));
+  }
 
   context.subscriptions.push(
     vscode.window.registerTreeDataProvider('webformsHelper.relatedFiles', treeProvider)
@@ -49,27 +50,36 @@ export function activate(context: vscode.ExtensionContext): void {
   context.subscriptions.push(
     vscode.languages.registerDefinitionProvider(
       [
-        { pattern: '**/*.{aspx,ascx,master,ashx,asmx}' },
+        { language: 'webforms-aspx', scheme: 'file' },
+        { language: 'javascript', scheme: 'file' },
       ],
-      new EmbeddedJavaScriptDefinitionProvider()
+      javascript
     )
   );
+  context.subscriptions.push(vscode.languages.registerDefinitionProvider(
+    markup, resources
+  ));
+  context.subscriptions.push(vscode.languages.registerDefinitionProvider(
+    [markup, { language: 'csharp', scheme: 'file' }], new WebFormsCSharpDefinitionProvider(scanner)
+  ));
 
   context.subscriptions.push(
-    vscode.languages.registerHoverProvider(
-      [
-        { pattern: '**/*.{aspx,ascx,master,ashx,asmx}' },
-      ],
-      new EmbeddedJavaScriptHoverProvider()
-    )
+    vscode.languages.registerHoverProvider(markup, javascript),
+    vscode.languages.registerCompletionItemProvider(markup, javascript, '.'),
+    vscode.languages.registerHoverProvider(markup, web),
+    vscode.languages.registerCompletionItemProvider(markup, web, '<', ' ', ':', '.'),
+    vscode.languages.registerDefinitionProvider(markup, web),
+    vscode.languages.registerReferenceProvider(markup, web),
+    vscode.languages.registerReferenceProvider(markup, resources)
   );
 
   context.subscriptions.push(
     vscode.languages.registerReferenceProvider(
       [
-        { pattern: '**/*.{aspx,ascx,master,ashx,asmx}' },
+        { language: 'webforms-aspx', scheme: 'file' },
+        { language: 'javascript', scheme: 'file' },
       ],
-      new EmbeddedJavaScriptReferenceProvider()
+      javascript
     )
   );
 

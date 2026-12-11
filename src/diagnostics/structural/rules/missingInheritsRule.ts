@@ -11,13 +11,13 @@ export class MissingInheritsRule implements StructuralRule {
 
   evaluate(context: RuleContext): RuleDiagnostic[] {
     const { entry } = context;
-    if (entry.inherits) {
+    if (this.settings.rules.missingInherits === 'off' || !entry.codeFile || entry.inherits) {
       return [];
     }
 
     const diagnostic = new vscode.Diagnostic(
       new vscode.Range(0, 0, 0, 1),
-      'Inherits attribute is missing or could not be resolved.',
+      'Inherits is required when a code-behind file is declared.',
       toSeverity(this.settings.rules.missingInherits)
     );
     diagnostic.source = 'webformsHelper';

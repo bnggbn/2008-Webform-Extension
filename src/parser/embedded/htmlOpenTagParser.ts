@@ -1,4 +1,4 @@
-export type ParsedOpenTag = {
+﻿export type ParsedOpenTag = {
   start: number;
   end: number;
   raw: string;
@@ -11,163 +11,95 @@ export type ParsedAttribute = {
   valueStart: number;
 };
 
-export function readAttribute(tagText: string, attributeName: string): string | undefined {
-  const pattern = new RegExp(`\\b${attributeName}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, 'i');
-  const match = tagText.match(pattern);
-  return match?.[1] ?? match?.[2] ?? match?.[3];
+export function serverTagEnd(text: string, start: number): number | undefined {
+  const comment = text.startsWith('<%--', start);
+  const delimiter = comment ? '--%>' : '%>';
+  const end = text.indexOf(delimiter, start + (comment ? 4 : 2));
+  return end < 0 ? undefined : end + delimiter.length;
 }
 
-export function readOpenTag(text: string, searchFrom: number): ParsedOpenTag | undefined {
-  const start = text.indexOf('<', searchFrom);
-  if (start < 0 || start + 1 >= text.length) {
+export function readAttribute(tagText: string, attributeName: string): string | undefined {
+  return readAttributes(tagText).find(attribute => attribute.name.toLowerCase() === attributeName)?.value;
+}
+
+export function readOpenTag(text: string, start: number): ParsedOpenTag | undefined {
+  const pattern = /<([a-z][\w:.-]*)/iy;
+  pattern.lastIndex = start;
+  const name = pattern.exec(text)?.[1];
+  if (!name) {
     return undefined;
   }
-
-  const next = text[start + 1];
-  if (next === '%' || next === '!' || next === '?') {
-    return undefined;
-  }
-
-  let index = start + 1;
-  while (index < text.length && /\s/.test(text[index])) {
-    index++;
-  }
-
-  const nameStart = index;
-  while (index < text.length && /[A-Za-z0-9:_-]/.test(text[index])) {
-    index++;
-  }
-  if (index === nameStart) {
-    return undefined;
-  }
-
-  const name = text.slice(nameStart, index);
-  let quote: '"' | '\'' | undefined;
-  let inServerTag = false;
-  while (index < text.length) {
-    if (!quote && !inServerTag && text[index] === '<' && text[index + 1] === '%') {
-      inServerTag = true;
-      index += 2;
-      continue;
-    }
-
-    if (inServerTag) {
-      if (text[index] === '%' && text[index + 1] === '>') {
-        inServerTag = false;
-        index += 2;
-        continue;
+  let quote = '';
+  for (let index = start + name.length + 1; index < text.length; index++) {
+    if (text.startsWith('<%', index)) {
+      const end = serverTagEnd(text, index);
+      if (end === undefined) {
+        return undefined;
       }
-      index++;
+      index = end - 1;
       continue;
     }
-
-    if (!quote && (text[index] === '"' || text[index] === '\'')) {
-      quote = text[index] as '"' | '\'';
-      index++;
-      continue;
+    const char = text[index];
+    if (quote) {
+      if (char === quote) {
+        quote = '';
+      }
+    } else if (char === '"' || char === "'") {
+      quote = char;
+    } else if (char === '>') {
+      const end = index + 1;
+      return { start, end, raw: text.slice(start, end), name };
+    } else if (char === '<') {
+      return undefined;
     }
-
-    if (quote && text[index] === quote) {
-      quote = undefined;
-      index++;
-      continue;
-    }
-
-    if (!quote && text[index] === '>') {
-      return {
-        start,
-        end: index + 1,
-        raw: text.slice(start, index + 1),
-        name,
-      };
-    }
-
-    index++;
   }
-
   return undefined;
 }
 
 export function readAttributes(tagText: string): ParsedAttribute[] {
   const attributes: ParsedAttribute[] = [];
-  let index = 1;
-
-  while (index < tagText.length && !/\s/.test(tagText[index]) && tagText[index] !== '>') {
-    index++;
-  }
-
+  const name = /^<[\w:.-]+/.exec(tagText);
+  let index = name?.[0].length ?? 0;
+  const attributeName = /[^\s=<>/]+/y;
   while (index < tagText.length) {
-    while (index < tagText.length && /\s/.test(tagText[index])) {
+    if (tagText.startsWith('<%', index)) {
+      index = serverTagEnd(tagText, index) ?? tagText.length;
+      continue;
+    }
+    attributeName.lastIndex = index;
+    const attribute = attributeName.exec(tagText);
+    if (!attribute) {
       index++;
+      continue;
     }
-    if (index >= tagText.length || tagText[index] === '>' || (tagText[index] === '/' && tagText[index + 1] === '>')) {
-      break;
-    }
-
-    const nameStart = index;
-    while (index < tagText.length && /[^\s=>/]/.test(tagText[index])) {
-      index++;
-    }
-    const name = tagText.slice(nameStart, index);
-    while (index < tagText.length && /\s/.test(tagText[index])) {
+    index = attributeName.lastIndex;
+    while (/\s/.test(tagText[index] ?? '')) {
       index++;
     }
     if (tagText[index] !== '=') {
       continue;
     }
-
     index++;
-    while (index < tagText.length && /\s/.test(tagText[index])) {
+    while (/\s/.test(tagText[index] ?? '')) {
       index++;
     }
-    if (index >= tagText.length) {
-      break;
-    }
-
+    const quote = tagText[index] === '"' || tagText[index] === "'" ? tagText[index++] : '';
     const valueStart = index;
-    if (tagText[index] === '"' || tagText[index] === '\'') {
-      const quote = tagText[index];
-      const contentStart = index + 1;
-      index++;
-      let inServerTag = false;
-      while (index < tagText.length) {
-        if (!inServerTag && tagText[index] === '<' && tagText[index + 1] === '%') {
-          inServerTag = true;
-          index += 2;
-          continue;
-        }
-        if (inServerTag) {
-          if (tagText[index] === '%' && tagText[index + 1] === '>') {
-            inServerTag = false;
-            index += 2;
-            continue;
-          }
-          index++;
-          continue;
-        }
-        if (tagText[index] === quote) {
-          attributes.push({
-            name,
-            value: tagText.slice(contentStart, index),
-            valueStart: contentStart,
-          });
-          index++;
-          break;
-        }
-        index++;
+    while (index < tagText.length) {
+      if (tagText.startsWith('<%', index)) {
+        index = serverTagEnd(tagText, index) ?? tagText.length;
+        continue;
       }
-      continue;
-    }
-
-    while (index < tagText.length && !/\s|>/.test(tagText[index])) {
+      const char = tagText[index];
+      if (quote ? char === quote : /\s|>/.test(char)) {
+        break;
+      }
       index++;
     }
-    attributes.push({
-      name,
-      value: tagText.slice(valueStart, index),
-      valueStart,
-    });
+    attributes.push({ name: attribute[0], value: tagText.slice(valueStart, index), valueStart });
+    if (quote) {
+      index++;
+    }
   }
-
   return attributes;
 }

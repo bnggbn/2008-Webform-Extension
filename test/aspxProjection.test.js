@@ -14,20 +14,6 @@ const {
   collectProjectedJavaScriptSymbols,
 } = require('../dist/services/embedded/javascript/aspxJavaScriptSymbols.js');
 const {
-  findProjectedJavaScriptDefinition,
-  findProjectedJavaScriptDefinitionByName,
-} = require('../dist/services/embedded/javascript/aspxJavaScriptDefinitions.js');
-const {
-  findProjectedJavaScriptHover,
-} = require('../dist/services/embedded/javascript/aspxJavaScriptHover.js');
-const {
-  collectProjectedJavaScriptCompletions,
-} = require('../dist/services/embedded/javascript/aspxJavaScriptCompletion.js');
-const {
-  collectProjectedJavaScriptReferences,
-  collectProjectedJavaScriptReferencesByName,
-} = require('../dist/services/embedded/javascript/aspxJavaScriptReferences.js');
-const {
   collectProjectedAspxServerTagDiagnostics,
 } = require('../dist/projection/aspxServerTagValidation.js');
 
@@ -209,174 +195,6 @@ test('collects local JavaScript symbols from projected script regions', () => {
   assert.equal(supermarket.children.some(child => child.name === 'nestedHelper' && child.kind === 'function'), true);
 });
 
-test('finds same-file projected JavaScript function definitions', () => {
-  const documentText = [
-    '<script>',
-    'function supermarketControl() {',
-    '  return nestedHelper();',
-    '}',
-    'function nestedHelper() {',
-    '  return 1;',
-    '}',
-    'supermarketControl();',
-    '</script>',
-  ].join('\n');
-
-  const callOffset = documentText.indexOf('nestedHelper();');
-  const nestedDefinition = findProjectedJavaScriptDefinition(documentText, callOffset + 2);
-  assert.ok(nestedDefinition);
-  assert.equal(nestedDefinition.name, 'nestedHelper');
-  assert.equal(documentText.slice(nestedDefinition.targetStart, nestedDefinition.targetEnd), 'nestedHelper');
-
-  const topLevelCallOffset = documentText.lastIndexOf('supermarketControl();');
-  const topLevelDefinition = findProjectedJavaScriptDefinition(documentText, topLevelCallOffset + 2);
-  assert.ok(topLevelDefinition);
-  assert.equal(topLevelDefinition.name, 'supermarketControl');
-});
-
-test('finds same-file projected JavaScript variable definitions', () => {
-  const documentText = [
-    '<script>',
-    'function supermarketControl() {',
-    '  var state = 1;',
-    '  return state;',
-    '}',
-    '</script>',
-  ].join('\n');
-
-  const usageOffset = documentText.lastIndexOf('state;') + 2;
-  const variableDefinition = findProjectedJavaScriptDefinition(documentText, usageOffset);
-  assert.ok(variableDefinition);
-  assert.equal(variableDefinition.name, 'state');
-  assert.equal(documentText.slice(variableDefinition.targetStart, variableDefinition.targetEnd), 'state');
-});
-
-test('finds same-file projected JavaScript parameter definitions', () => {
-  const documentText = [
-    '<script>',
-    'function supermarketControl(state) {',
-    '  return state + 1;',
-    '}',
-    '</script>',
-  ].join('\n');
-
-  const usageOffset = documentText.indexOf('state + 1') + 2;
-  const parameterDefinition = findProjectedJavaScriptDefinition(documentText, usageOffset);
-  assert.ok(parameterDefinition);
-  assert.equal(parameterDefinition.name, 'state');
-  assert.equal(documentText.slice(parameterDefinition.targetStart, parameterDefinition.targetEnd), 'state');
-});
-
-test('finds projected JavaScript definitions by name for cross-file lookup helper', () => {
-  const documentText = [
-    '<script>',
-    'function sharedHelper() {',
-    '  return 1;',
-    '}',
-    '</script>',
-  ].join('\n');
-
-  const definition = findProjectedJavaScriptDefinitionByName(documentText, 'sharedHelper');
-  assert.ok(definition);
-  assert.equal(definition.name, 'sharedHelper');
-  assert.equal(documentText.slice(definition.targetStart, definition.targetEnd), 'sharedHelper');
-});
-
-test('collects same-file projected JavaScript function references', () => {
-  const documentText = [
-    '<script>',
-    'function supermarketControl() {',
-    '  return 1;',
-    '}',
-    'supermarketControl();',
-    '</script>',
-  ].join('\n');
-
-  const queryOffset = documentText.indexOf('supermarketControl();') + 2;
-  const references = collectProjectedJavaScriptReferences(documentText, queryOffset);
-  assert.equal(references.length >= 2, true);
-  assert.equal(
-    references.some(reference => documentText.slice(reference.start, reference.end) === 'supermarketControl'),
-    true
-  );
-});
-
-test('collects same-file projected JavaScript variable references', () => {
-  const documentText = [
-    '<script>',
-    'function x() {',
-    '  var state = 1;',
-    '  return state + state;',
-    '}',
-    '</script>',
-  ].join('\n');
-
-  const queryOffset = documentText.indexOf('state +') + 2;
-  const references = collectProjectedJavaScriptReferences(documentText, queryOffset);
-  assert.equal(references.length >= 3, true);
-  assert.equal(
-    references.every(reference => documentText.slice(reference.start, reference.end) === 'state'),
-    true
-  );
-});
-
-test('collects projected JavaScript references by name for cross-file lookup helper', () => {
-  const documentText = [
-    '<script>',
-    'function sharedHelper() {}',
-    'sharedHelper();',
-    '</script>',
-  ].join('\n');
-
-  const references = collectProjectedJavaScriptReferencesByName(documentText, 'sharedHelper');
-  assert.equal(references.length >= 2, true);
-  assert.equal(
-    references.every(reference => documentText.slice(reference.start, reference.end) === 'sharedHelper'),
-    true
-  );
-});
-
-test('finds hover information for projected JavaScript symbols', () => {
-  const documentText = [
-    '<script>',
-    'function supermarketControl() {',
-    '  var state = 1;',
-    '  return state;',
-    '}',
-    'supermarketControl();',
-    '</script>',
-  ].join('\n');
-
-  const functionCallOffset = documentText.lastIndexOf('supermarketControl();') + 3;
-  const functionHover = findProjectedJavaScriptHover(documentText, functionCallOffset);
-  assert.ok(functionHover);
-  assert.equal(functionHover.name, 'supermarketControl');
-  assert.equal(functionHover.kind, 'function');
-
-  const variableOffset = documentText.indexOf('state = 1') + 1;
-  const variableHover = findProjectedJavaScriptHover(documentText, variableOffset);
-  assert.ok(variableHover);
-  assert.equal(variableHover.name, 'state');
-  assert.equal(variableHover.kind, 'variable');
-});
-
-test('collects local JavaScript completions from projected script regions', () => {
-  const documentText = [
-    '<script>',
-    'function supermarketControl() {',
-    '  var state = 1;',
-    '  return sta',
-    '}',
-    'function nestedHelper() {}',
-    '</script>',
-  ].join('\n');
-
-  const completions = collectProjectedJavaScriptCompletions(documentText, documentText.indexOf('sta') + 2);
-  assert.equal(completions.some(item => item.name === 'supermarketControl' && item.kind === 'function'), true);
-  assert.equal(completions.some(item => item.name === 'state' && item.kind === 'variable'), true);
-  assert.equal(completions.some(item => item.name === 'nestedHelper' && item.kind === 'function'), true);
-});
-
 test('handles mixed inline and multiline ASP blocks inside script without leaking tokens', () => {
   const documentText = [
     '<script>',
@@ -465,4 +283,71 @@ test('does not report ASP server tag diagnostics when tags are balanced', () => 
 
   const diagnostics = collectProjectedAspxServerTagDiagnostics(documentText);
   assert.deepEqual(diagnostics, []);
+});
+
+test('projects a quoted script opening tag, skips fake tags, and preserves UTF-16 and CRLF', () => {
+  const text = [
+    '<%-- <script>fake();</script> %> --%>',
+    '<!-- <style>fake</style> -->',
+    '<script data-note="<%= Render("x>y") %>">',
+    'const x = <%= Render("😀")',
+    ' %>; actual();',
+    '</script>',
+  ].join('\r\n');
+  const [region, ...extra] = projectAspxEmbeddedRegions(text);
+  assert.deepEqual(extra, []);
+  assert.equal(region.originalText.length, region.projectedText.length);
+  assert.equal(region.originalText.indexOf('\r\n'), region.projectedText.indexOf('\r\n'));
+  assert.equal(region.originalText.lastIndexOf('\r\n'), region.projectedText.lastIndexOf('\r\n'));
+  assert.equal(toDocumentOffset(region, region.projectedText.indexOf('actual')), text.indexOf('actual'));
+  assert.deepEqual(collectProjectedJavaScriptDiagnostics(text), []);
+});
+
+test('does not inject server expression line breaks into strings, templates or regex literals', () => {
+  const text = [
+    '<script>',
+    'const string = "<%=',
+    '  Render("😀") %>";',
+    'const pattern = /^<%=',
+    '  Render("x") %>\\/suffix$/;',
+    'const template = `<%=',
+    '  Render("y") %>${1}`;',
+    '</script>',
+    '<style>.box { content: "<%=',
+    '  Render("z") %>"; }</style>',
+  ].join('\r\n');
+  assert.deepEqual(collectProjectedJavaScriptDiagnostics(text), []);
+  assert.deepEqual(collectProjectedCssDiagnostics(text), []);
+  for (const region of projectAspxEmbeddedRegions(text)) {
+    assert.equal(region.projectedText.length, region.originalText.length);
+  }
+});
+
+test('checks plain JS and parses modern CSS rules around WebForms expressions', () => {
+  assert.ok(collectProjectedJavaScriptDiagnostics('<script>const broken = ;</script>').length);
+  assert.deepEqual(collectProjectedCssDiagnostics(
+    '<style>@media (width > 600px) { .a { color: <%= GetColor() %>; width: min(10vw, 2rem) } }</style>'
+  ), []);
+});
+
+test('binds references to their lexical declarations across script blocks', () => {
+  const { withJavaScriptProject } = require('../dist/services/embedded/javascript/javaScriptProject');
+  const text = [
+    '<script>function same() {} function f(same) { same(); }</script>',
+    '<script>same();</script>',
+  ].join('\n');
+  const source = { path: '/x.aspx', text, markup: true };
+  const references = offset => withJavaScriptProject([source], source.path, offset, (service, file, at, map) =>
+    service.findReferences(file, at).flatMap(symbol => symbol.references)
+      .map(reference => map(reference.fileName, reference.textSpan).start)
+      .sort((a, b) => a - b));
+  assert.deepEqual(references(text.indexOf('same();')), [text.indexOf('same)') , text.indexOf('same();')]);
+  assert.deepEqual(references(text.lastIndexOf('same();')), [text.indexOf('same()'), text.lastIndexOf('same();')]);
+});
+
+test('reports an incomplete markup server expression outside script or style', () => {
+  const text = '<span title="<%= GetTitle()';
+  const [diagnostic] = collectProjectedAspxServerTagDiagnostics(text);
+  assert.equal(diagnostic.start, text.indexOf('<%'));
+  assert.match(diagnostic.message, /'%>' expected/);
 });

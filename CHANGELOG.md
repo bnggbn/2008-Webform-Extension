@@ -4,12 +4,15 @@ All notable changes to **WebForms Helper for VS2008** will be documented in this
 
 ## [Unreleased]
 
-### Fixed
-- **Grammar** — JS regex literals containing ASP expressions (e.g., `/^<%=prefix%>\w+/`) are now treated as opaque in `scriptBlock`; inner ASP patterns no longer bleed through the `/` delimiter. Escaped slashes (`\/`) inside the literal are handled correctly and do not prematurely close the rule.
+- Resolve JavaScript definitions and references with TypeScript symbol binding across inline scripts, event attributes, and statically linked resources.
+- Add directive and User Control navigation and use the installed C# document symbol provider for direct member navigation.
+- Use the VS Code CSS language service for syntax diagnostics and add HTML/CSS completion and hover.
+- Preserve UTF-16 offsets and CRLF when projecting Server Tags, and recognize Server Tags inside quoted opening attributes.
+- Add VS Code integration tests for definition locations, live diagnostics, TextMate scopes and installed VSIX behavior.
 
----
+## Earlier development notes
 
-## [0.0.5] — 2026-03-05
+### [0.0.5] — 2026-03-05
 
 ### Added
 - **ASP server tag diagnostics** — detects unclosed `<% %>` server tags inside ASPX markup (`aspxUnclosedServerTag`)
@@ -28,7 +31,7 @@ All notable changes to **WebForms Helper for VS2008** will be documented in this
 
 ---
 
-## [0.0.4] — 2026-03-05
+### [0.0.4] — 2026-03-05
 
 ### Added
 - **Embedded region parser** — scans ASPX text to extract JS/CSS/ASP regions with language resolution from `type=` / `language=` attributes
@@ -50,7 +53,7 @@ All notable changes to **WebForms Helper for VS2008** will be documented in this
 
 ---
 
-## [0.0.3] — 2026-03-03
+### [0.0.3] — 2026-03-03
 
 ### Added
 - `fileWatcher.ts` — subscribes to document open and change events so diagnostics refresh without requiring a file save
@@ -58,7 +61,7 @@ All notable changes to **WebForms Helper for VS2008** will be documented in this
 
 ---
 
-## [0.0.2] — 2026-03-03
+### [0.0.2] — 2026-03-03
 
 ### Added
 - **Compatibility diagnostics** — flags C# syntax unsupported by the configured Visual Studio version:
@@ -75,7 +78,7 @@ All notable changes to **WebForms Helper for VS2008** will be documented in this
 
 ---
 
-## [0.0.1] — 2026-03-02
+### [0.0.1] — 2026-03-02
 
 ### Added
 - Extension scaffold for `webforms-aspx` language (scope `text.html.webforms`)

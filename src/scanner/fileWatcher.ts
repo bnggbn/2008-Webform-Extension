@@ -14,7 +14,7 @@ export class FileWatcher implements vscode.Disposable {
     private readonly diagnostics: DiagnosticEngine,
     private readonly treeProvider: RelatedFilesTreeProvider
   ) {
-    this.watcher = vscode.workspace.createFileSystemWatcher('**/*');
+    this.watcher = vscode.workspace.createFileSystemWatcher('**/*.{aspx,ascx,master,ashx,asmx,cs}');
 
     this.watcher.onDidChange(uri => {
       this.scanner.refreshFile(uri.fsPath);
@@ -42,7 +42,7 @@ export class FileWatcher implements vscode.Disposable {
     });
 
     this.changeDocumentSubscription = vscode.workspace.onDidChangeTextDocument(event => {
-      if (!shouldRefreshInEditor(event.document.fileName)) {
+      if (event.contentChanges.length === 0 || !shouldRefreshInEditor(event.document.fileName)) {
         return;
       }
 

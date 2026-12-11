@@ -2,8 +2,8 @@ name: CI
 
 on:
   push:
-    branches-ignore:
-      - main
+    branches:
+      - '**'
   pull_request:
     branches:
       - main
@@ -17,6 +17,14 @@ permissions:
 
 jobs:
   verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - node: 24
+            vscode: 1.90.0
+          - node: 26
+            vscode: stable
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -25,38 +33,30 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4.2.0
         with:
-          node-version: "20.17.0"
+          node-version: ${{ matrix.node }}
+          check-latest: true
           cache: npm
 
       - name: Install dependencies
         run: npm ci
-
-      - name: Build
-        run: npm run build
 
       - name: Run tests
         run: npm test
 
-  package:
-    runs-on: ubuntu-latest
-    needs: verify
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4.2.2
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4.2.0
-        with:
-          node-version: "20.17.0"
-          cache: npm
-
-      - name: Install dependencies
-        run: npm ci
-
       - name: Package VSIX
-        run: npx @vscode/vsce package --out extension.vsix
+        run: npm run package -- --out extension.vsix
+
+      - name: Check packaged dependencies
+        run: unzip -Z1 extension.vsix | node test/checkVsix.js
+
+      - name: Install VSIX and test editor providers
+        env:
+          WEBFORMS_VSCODE_VERSION: ${{ matrix.vscode }}
+          WEBFORMS_VSIX: extension.vsix
+        run: xvfb-run -a npm run test:integration
 
       - name: Upload VSIX artifact
+        if: matrix.node == 26
         uses: actions/upload-artifact@v4.6.2
         with:
           name: vscodefor08-${{ github.sha }}

@@ -2,11 +2,21 @@
   "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
   "name": "WebForms ASPX",
   "scopeName": "text.html.webforms",
+  "injections": {
+    "L:text.html.webforms - (source.cs | comment.block.asp | meta.directive.asp)": {
+      "patterns": [
+        { "include": "#aspComment" },
+        { "include": "#aspInlineExpression" },
+        { "include": "#aspBlock" }
+      ]
+    }
+  },
   "patterns": [
     { "include": "#topLevelDirective" },
     { "include": "#aspComment" },
     { "include": "#aspInlineExpression" },
     { "include": "#aspBlock" },
+    { "include": "#serverScriptBlock" },
     { "include": "#scriptBlock" },
     { "include": "#styleBlock" },
     { "include": "#tagWithEventHandler" },
@@ -57,9 +67,42 @@
       "contentName": "source.cs",
       "patterns": [{ "include": "source.cs" }]
     },
+    "serverScriptBlock": {
+      "name": "meta.element.script.html",
+      "begin": "(?i)(<)(script)\\b(?=[^>]*\\brunat\\s*=\\s*(?:\"server\"|'server'|server(?=\\s|>)))[^>]*(>)",
+      "beginCaptures": {
+        "1": {
+          "name": "punctuation.definition.tag.begin.html"
+        },
+        "2": {
+          "name": "entity.name.tag.script.html"
+        },
+        "3": {
+          "name": "punctuation.definition.tag.end.html"
+        }
+      },
+      "end": "(?i)(</)(script)(\\s*>)",
+      "endCaptures": {
+        "1": {
+          "name": "punctuation.definition.tag.begin.html"
+        },
+        "2": {
+          "name": "entity.name.tag.script.html"
+        },
+        "3": {
+          "name": "punctuation.definition.tag.end.html"
+        }
+      },
+      "contentName": "meta.embedded.block.asp",
+      "patterns": [
+        {
+          "include": "source.cs"
+        }
+      ]
+    },
     "scriptBlock": {
       "name": "meta.element.script.html",
-      "begin": "(?i)(<)(script)((?:[^>]|\"[^\"]*\"|'[^']*')*)(>)",
+      "begin": "(?i)(<)(script)\\b((?:<%--.*?--%>|<%.*?%>|\"(?:<%.*?%>|[^\"<])*\"|'(?:<%.*?%>|[^'<])*'|[^>\"'<])*)(>)",
       "beginCaptures": {
         "1": { "name": "punctuation.definition.tag.begin.html" },
         "2": { "name": "entity.name.tag.script.html" },
@@ -113,7 +156,7 @@
     },
     "styleBlock": {
       "name": "meta.element.style.html",
-      "begin": "(?i)(<)(style)((?:[^>]|\"[^\"]*\"|'[^']*')*)(>)",
+      "begin": "(?i)(<)(style)\\b((?:<%--.*?--%>|<%.*?%>|\"(?:<%.*?%>|[^\"<])*\"|'(?:<%.*?%>|[^'<])*'|[^>\"'<])*)(>)",
       "beginCaptures": {
         "1": { "name": "punctuation.definition.tag.begin.html" },
         "2": { "name": "entity.name.tag.style.html" },
@@ -169,10 +212,6 @@
         { "include": "#aspComment" },
         { "include": "#aspInlineExpression" },
         { "include": "#aspBlock" },
-        {
-          "match": "([A-Za-z_:][A-Za-z0-9_:\\.-]*)(?=\\s*=)",
-          "name": "entity.other.attribute-name.html"
-        },
         { "match": "=", "name": "punctuation.separator.key-value.html" },
         {
           "begin": "(?i)(on[A-Za-z0-9_:-]*)(\\s*=\\s*)(\")",
@@ -232,7 +271,11 @@
             { "match": "[^<'\\n]+", "name": "string.quoted.single.html" }
           ]
         },
-        { "match": "[^\\s>]+", "name": "string.unquoted.html" }
+        { "match": "[^\\s>]+", "name": "string.unquoted.html" },
+        {
+          "match": "([A-Za-z_:][A-Za-z0-9_:\\.-]*)(?=\\s*=)",
+          "name": "entity.other.attribute-name.html"
+        }
       ]
     },
     "prefixedTag": {

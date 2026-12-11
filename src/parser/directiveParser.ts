@@ -1,5 +1,7 @@
-import { WebFormKind } from '../models/webFormEntry';
+﻿import { WebFormKind } from '../models/webFormEntry';
 import { detectWebFormKind } from '../resolver/namingConventionResolver';
+import { parseAspxEmbeddedRegions } from './embedded/embeddedRegionParser';
+import { readAttribute } from './embedded/htmlOpenTagParser';
 
 export type DirectiveInfo = {
   kind: WebFormKind;
@@ -10,28 +12,26 @@ export type DirectiveInfo = {
 };
 
 export function parseDirectiveInfo(markup: string, filePath: string): DirectiveInfo {
-  return {
-    kind: detectWebFormKind(filePath),
-    inherits: parseAttribute(markup, 'Inherits'),
-    codeFile: parseAttribute(markup, 'CodeFile') || parseAttribute(markup, 'CodeBehind'),
-    codeBehindDirective: parseAttribute(markup, 'CodeBehind'),
-    serverControlIds: parseServerControlIds(markup),
-  };
-}
-
-function parseAttribute(text: string, attributeName: string): string | undefined {
-  const match = text.match(new RegExp(`${attributeName}\\s*=\\s*"([^"]+)"`, 'i'));
-  return match?.[1];
-}
-
-function parseServerControlIds(markup: string): string[] {
-  const matches = markup.matchAll(/\bID\s*=\s*"([^"]+)"[^>]*\brunat\s*=\s*"server"| \brunat\s*=\s*"server"[^>]*\bID\s*=\s*"([^"]+)"/gi);
   const ids = new Set<string>();
-
-  for (const match of matches) {
-    const value = match[1] || match[2];
-    if (value) ids.add(value);
-  }
-
-  return Array.from(ids);
+  const info: DirectiveInfo = { kind: detectWebFormKind(filePath), serverControlIds: [] };
+  parseAspxEmbeddedRegions(markup, {
+    directive(name, attributes) {
+      if (/^(page|control|master|webhandler|webservice)$/.test(name)) {
+        const value = (key: string) => attributes.find(attribute => attribute.name.toLowerCase() === key)?.value;
+        info.inherits = value('inherits');
+        info.codeBehindDirective = value('codebehind');
+        info.codeFile = value('codefile') || info.codeBehindDirective;
+      }
+    },
+    tag(tag) {
+      if (readAttribute(tag.raw, 'runat')?.toLowerCase() === 'server') {
+        const id = readAttribute(tag.raw, 'id');
+        if (id && !id.includes('<%')) {
+          ids.add(id);
+        }
+      }
+    },
+  });
+  info.serverControlIds = [...ids];
+  return info;
 }

@@ -9,4 +9,5 @@ export type EmbeddedRegion = {
   source: 'tag-body' | 'attribute';
   containerTag: string;
   attributeName?: string;
+  isModule?: boolean;
 };

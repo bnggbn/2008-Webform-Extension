@@ -12,7 +12,8 @@ export class MissingCodeFileRule implements StructuralRule {
 
   evaluate(context: RuleContext): RuleDiagnostic[] {
     const { entry } = context;
-    if (!entry.codeFile || !entry.codeBehindPath || fs.existsSync(entry.codeBehindPath)) {
+    if (this.settings.rules.missingCodeFile === 'off' || !entry.codeFile ||
+        !entry.codeBehindPath || fs.existsSync(entry.codeBehindPath)) {
       return [];
     }
 

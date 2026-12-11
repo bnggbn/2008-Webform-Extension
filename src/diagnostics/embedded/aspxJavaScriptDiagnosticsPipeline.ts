@@ -18,7 +18,7 @@ export class AspxJavaScriptDiagnosticsPipeline {
       getRuleSettingValue: () => settings.rules.embeddedJavaScriptParseError,
       isDiagnosticsEnabled: () => settings.enableDiagnostics,
       getProjectedRegions: text => projectAspxEmbeddedRegions(text)
-        .filter(region => region.language === 'javascript' && region.hasServerTags),
+        .filter(region => region.language === 'javascript'),
       collectDiagnostics: text => collectProjectedJavaScriptDiagnostics(text),
     });
   }

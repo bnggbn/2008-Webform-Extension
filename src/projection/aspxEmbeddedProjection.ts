@@ -1,5 +1,6 @@
 import { parseAspxEmbeddedRegions } from '../parser/embedded/embeddedRegionParser';
 import { EmbeddedLanguage, EmbeddedRegion } from '../parser/embedded/types';
+import { serverTagEnd } from '../parser/embedded/htmlOpenTagParser';
 
 export type { EmbeddedLanguage } from '../parser/embedded/types';
 
@@ -31,15 +32,11 @@ function sanitizeServerTags(text: string, language: EmbeddedLanguage): string {
 
     output += text.slice(cursor, tagStart);
 
-    const tagEnd = text.indexOf('%>', tagStart + 2);
-    if (tagEnd < 0) {
-      output += text.slice(tagStart);
-      break;
-    }
-
-    const tagText = text.slice(tagStart, tagEnd + 2);
-    output += buildPaddedReplacement(tagText, getPlaceholderSeed(tagText, language));
-    cursor = tagEnd + 2;
+    const tagEnd = serverTagEnd(text, tagStart);
+    const tagText = text.slice(tagStart, tagEnd ?? text.length);
+    const seed = tagEnd === undefined ? '' : getPlaceholderSeed(tagText, language);
+    output += buildPaddedReplacement(tagText, seed, !seed && !tagText.startsWith('<%--'));
+    cursor = tagEnd ?? text.length;
   }
 
   return output;
@@ -58,8 +55,9 @@ function getPlaceholderSeed(tagText: string, language: EmbeddedLanguage): string
   return '';
 }
 
-function buildPaddedReplacement(original: string, seed: string): string {
-  const chars: string[] = Array.from(original, ch => (ch === '\r' || ch === '\n' ? ch : ' '));
+function buildPaddedReplacement(original: string, seed: string, preserveLineEndings: boolean): string {
+  // Newlines in a server expression are not part of the client literal it appears inside.
+  const chars = original.replace(preserveLineEndings ? /[^\r\n]/g : /[\s\S]/g, ' ').split('');
   if (!seed) {
     return chars.join('');
   }
