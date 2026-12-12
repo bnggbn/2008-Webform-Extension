@@ -1,6 +1,5 @@
 import * as ts from 'typescript';
 import { EmbeddedProjectionRegion, projectAspxEmbeddedRegions, toDocumentOffset } from '../../../projection/aspxEmbeddedProjection';
-import { serverTagEnd } from '../../../parser/embedded/htmlOpenTagParser';
 
 export type ProjectedJavaScriptDiagnostic = {
   start: number;
@@ -9,11 +8,9 @@ export type ProjectedJavaScriptDiagnostic = {
   region: EmbeddedProjectionRegion;
 };
 
-export function collectProjectedJavaScriptDiagnostics(documentText: string): ProjectedJavaScriptDiagnostic[] {
-  const regions = projectAspxEmbeddedRegions(documentText)
-    .filter(region => region.language === 'javascript');
-
-  return regions.flatMap(region => collectRegionDiagnostics(region));
+export function collectProjectedJavaScriptDiagnostics(documentText: string, regions = projectAspxEmbeddedRegions(documentText)): ProjectedJavaScriptDiagnostic[] {
+  return regions.filter(region => region.language === 'javascript' && region.projectedText.trim())
+    .flatMap(collectRegionDiagnostics);
 }
 
 function collectRegionDiagnostics(region: EmbeddedProjectionRegion): ProjectedJavaScriptDiagnostic[] {
@@ -37,8 +34,7 @@ function collectRegionDiagnostics(region: EmbeddedProjectionRegion): ProjectedJa
     if (projectedStart < 0 || projectedStart > region.projectedText.length) {
       return [];
     }
-    const serverStart = region.originalText.lastIndexOf('<%', projectedStart);
-    if (serverStart >= 0 && projectedStart < (serverTagEnd(region.originalText, serverStart) ?? Infinity)) {
+    if (region.serverTags.some(tag => tag.start <= projectedStart && projectedStart < tag.end)) {
       return [];
     }
     const start = toDocumentOffset(region, projectedStart);

@@ -27,26 +27,6 @@ export function buildEmbeddedRegionDebugLines(
   return lines;
 }
 
-export function buildEmbeddedRegionLineSummary(
-  text: string,
-  regions: EmbeddedProjectionRegion[]
-): string {
-  if (regions.length === 0) {
-    return 'none';
-  }
-
-  return regions
-    .map(region => {
-      const start = positionAt(text, region.documentStart);
-      const end = positionAt(text, region.documentEnd);
-      const container = region.attributeName
-        ? `${region.containerTag}@${region.attributeName}`
-        : region.containerTag;
-      return `${container}:${start.line + 1}-${end.line + 1}`;
-    })
-    .join(', ');
-}
-
 function compactPreview(value: string): string {
   return value
     .replace(/\s+/g, ' ')

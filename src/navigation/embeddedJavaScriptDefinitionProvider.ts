@@ -1,9 +1,7 @@
-﻿import * as path from 'path';
+import * as path from 'path';
 import * as vscode from 'vscode';
 import * as ts from 'typescript';
-import { parseAspxEmbeddedRegions } from '../parser/embedded/embeddedRegionParser';
 import { resolveMarkupResource } from '../resolver/markupResourceResolver';
-import { readAttribute } from '../parser/embedded/htmlOpenTagParser';
 import { projectAspxEmbeddedRegions } from '../projection/aspxEmbeddedProjection';
 import { ScriptSource, withJavaScriptProject } from '../services/embedded/javascript/javaScriptProject';
 import { WorkspaceScanner } from '../scanner/workspaceScanner';
@@ -14,22 +12,20 @@ export class EmbeddedJavaScriptDefinitionProvider implements vscode.DefinitionPr
   vscode.CompletionItemProvider, vscode.HoverProvider {
   constructor(private readonly scanner: WorkspaceScanner) {}
 
-  provideDefinition(document: vscode.TextDocument, position: vscode.Position): vscode.Definition {
-    const reverse = document.languageId === 'javascript';
-    const locations = this.query(document, position, false, true);
-    return reverse && locations.length !== 1 ? [] : locations;
+  provideDefinition(document: vscode.TextDocument, position: vscode.Position, token: vscode.CancellationToken) {
+    return this.query(document, position, false, true, token);
   }
 
   provideReferences(document: vscode.TextDocument, position: vscode.Position,
-    context: vscode.ReferenceContext): vscode.Location[] {
-    return this.query(document, position, true, context.includeDeclaration);
+    context: vscode.ReferenceContext, token: vscode.CancellationToken) {
+    return this.query(document, position, true, context.includeDeclaration, token);
   }
 
   provideHover(document: vscode.TextDocument, position: vscode.Position): vscode.Hover | undefined {
     if (!isJavaScriptPosition(document, position)) {
       return undefined;
     }
-    return withJavaScriptProject(this.collectSources(document.fileName), document.fileName, document.offsetAt(position),
+    return withJavaScriptProject(this.readSources(this.collectPaths(document.fileName)), document.fileName, document.offsetAt(position),
       (service, file, at, mapSpan) => {
         const info = service.getQuickInfoAtPosition(file, at);
         const span = info && mapSpan(file, info.textSpan);
@@ -48,7 +44,7 @@ export class EmbeddedJavaScriptDefinitionProvider implements vscode.DefinitionPr
     if (!isJavaScriptPosition(document, position)) {
       return [];
     }
-    return withJavaScriptProject(this.collectSources(document.fileName), document.fileName, document.offsetAt(position),
+    return withJavaScriptProject(this.readSources(this.collectPaths(document.fileName)), document.fileName, document.offsetAt(position),
       (service, file, at) => (service.getCompletionsAtPosition(file, at, {})?.entries ?? []).map(entry => {
         const kind = entry.kind === ts.ScriptElementKind.functionElement ? vscode.CompletionItemKind.Function :
           entry.kind === ts.ScriptElementKind.memberFunctionElement ? vscode.CompletionItemKind.Method :
@@ -59,7 +55,8 @@ export class EmbeddedJavaScriptDefinitionProvider implements vscode.DefinitionPr
       }), true) ?? [];
   }
 
-  private query(document: vscode.TextDocument, position: vscode.Position, references: boolean, includeDeclaration: boolean) {
+  private async query(document: vscode.TextDocument, position: vscode.Position, references: boolean,
+    includeDeclaration: boolean, token: vscode.CancellationToken): Promise<vscode.Location[]> {
     const reverse = document.languageId === 'javascript';
     const sourcePath = document.fileName;
     const offset = document.offsetAt(position);
@@ -70,27 +67,47 @@ export class EmbeddedJavaScriptDefinitionProvider implements vscode.DefinitionPr
     const roots = reverse ? this.scanner.getAllEntries()
       .filter(entry => entry.kind === 'page')
       .map(entry => entry.markupPath) : [sourcePath];
+    const version = document.version;
+    let previous: ScriptSource[] = [];
+    let resumeTime = Date.now();
+    let binding: string | undefined;
     for (const root of roots) {
-      const sources = this.collectSources(root);
-      const origin = sources.find(source => path.relative(source.path, sourcePath) === '');
+      // Allow the Extension Host to deliver cancellation while visiting many page contexts.
+      if (Date.now() - resumeTime >= 40) {
+        await new Promise<void>(resolve => setImmediate(resolve));
+        previous = [];
+        resumeTime = Date.now();
+      }
+      if (token.isCancellationRequested || document.version !== version) return [];
+      const paths = this.collectPaths(root);
+      const origin = [...paths.keys()].find(file => path.relative(file, sourcePath) === '');
       if (!origin) {
         continue;
       }
-      const results = withJavaScriptProject(sources, origin.path, offset, (service, file, at, mapSpan) => {
-        const spans = references
-          ? (service.findReferences(file, at) ?? []).flatMap(result => result.references)
-              .filter(reference => includeDeclaration || !reference.isDefinition)
-          : (service.getDefinitionAtPosition(file, at) ?? []);
-        return spans.flatMap(({ fileName, textSpan }) => {
+      const sources = this.readSources(paths, previous);
+      previous = sources;
+      const resolution = withJavaScriptProject(sources, origin, offset, (service, file, at, mapSpan) => {
+        const definitions = service.getDefinitionAtPosition(file, at) ?? [];
+        const targets = definitions.map(d => mapSpan(d.fileName, d.textSpan));
+        if (!references) return { results: targets, targets };
+        const spans = (service.findReferences(file, at) ?? []).flatMap(result => result.references)
+          .filter(reference => includeDeclaration || !reference.isDefinition);
+        const results = spans.flatMap(({ fileName, textSpan }) => {
           const target = mapSpan(fileName, textSpan);
           return target ? [target] : [];
         });
-      }) ?? [];
-      if (reverse && !references && (results.length !== 1 || !sources.some(source =>
-        source.path === results[0].path && source.markup))) {
-        return [];
+        return { results, targets };
+      });
+      if (!resolution) continue;
+      const { results, targets } = resolution;
+      if (reverse) {
+        if (targets.length !== 1 || !targets[0]) return [];
+        const key = JSON.stringify(targets[0]);
+        if (binding !== undefined && key !== binding) return [];
+        binding = key;
       }
       for (const result of results) {
+        if (!result) continue;
         const source = sources.find(item => item.path === result.path);
         if (!source || (reverse && !source.markup)) {
           continue;
@@ -105,63 +122,37 @@ export class EmbeddedJavaScriptDefinitionProvider implements vscode.DefinitionPr
     return [...locations.values()];
   }
 
-  private collectSources(root: string): ScriptSource[] {
-    const sources = new Map<string, ScriptSource>();
-    const visit = (file: string, markup: boolean): void => {
-      if (sources.has(file)) {
-        return;
+  private collectPaths(root: string): Map<string, boolean> {
+    const files = new Map<string, boolean>();
+    const visit = (file: string): void => {
+      if (files.has(file)) return;
+      files.set(file, true);
+      const entry = this.scanner.getEntryForFile(file);
+      if (!entry) return;
+      for (const src of entry.scripts) {
+        const script = resolveMarkupResource(root, src, /\.js$/i);
+        if (script) files.set(script, false);
       }
-      const uri = vscode.Uri.file(file);
-      const text = vscode.workspace.textDocuments.find(document => document.uri.toString() === uri.toString())?.getText()
-        ?? tryReadFile(file);
-      if (text === undefined) {
-        return;
-      }
-      sources.set(file, { path: file, text, markup });
-      if (!markup) {
-        return;
-      }
-      const controls = new Map<string, string>();
-      const userControls: string[] = [];
-      parseAspxEmbeddedRegions(text, {
-        directive(kind, attributes) {
-          const value = (name: string) => attributes.find(attribute => attribute.name.toLowerCase() === name)?.value;
-          if (kind === 'register') {
-            const prefix = value('tagprefix');
-            const name = value('tagname');
-            const src = value('src');
-            if (prefix && name && src) {
-              controls.set((prefix + ':' + name).toLowerCase(), src);
-            }
-          } else if (kind === 'page' || kind === 'master') {
-            const master = resolveMarkupResource(file, value('masterpagefile'), /\.master$/i);
-            if (master) {
-              visit(master, true);
-            }
-          }
-        },
-        tag(tag) {
-          const name = tag.name.toLowerCase();
-          if (name.includes(':')) {
-            userControls.push(name);
-          }
-          if (name === 'script' && readAttribute(tag.raw, 'runat')?.toLowerCase() !== 'server') {
-            const src = resolveMarkupResource(root, readAttribute(tag.raw, 'src'), /\.js$/i);
-            if (src) {
-              visit(src, false);
-            }
-          }
-        },
-      });
-      for (const name of userControls) {
-        const control = resolveMarkupResource(file, controls.get(name), /\.ascx$/i);
-        if (control) {
-          visit(control, true);
-        }
+      const master = resolveMarkupResource(file, entry.master, /\.master$/i);
+      if (master) visit(master);
+      for (const src of entry.controls) {
+        const control = resolveMarkupResource(file, src, /\.ascx$/i);
+        if (control) visit(control);
       }
     };
-    visit(root, true);
-    return [...sources.values()];
+    visit(root);
+    return files;
+  }
+
+  private readSources(paths: Map<string, boolean>, previous: ScriptSource[] = []): ScriptSource[] {
+    // Keep only the preceding page's sources so shared masters and scripts can be reused.
+    const reusable = new Map(previous.map(source => [source.path, source]));
+    return [...paths].flatMap(([file, markup]) => {
+      const existing = reusable.get(file);
+      if (existing) return [existing];
+      const text = tryReadFile(file);
+      return text === undefined ? [] : [{ path: file, text, markup }];
+    });
   }
 }
 

@@ -30,11 +30,12 @@ export function withJavaScriptProject<T>(
     mapSpan: (file: string, span: ts.TextSpan) => { path: string; start: number; end: number } | undefined) => T,
   includeStandardLibrary = false
 ): T | undefined {
-  const scripts = new Map<string, { source: ScriptSource; text: string; base: number; start: number; end: number }>();
+  const scripts = new Map<string, { source: ScriptSource; text: string; base: number; start: number; end: number;
+    serverTags: { start: number; end: number }[] }>();
   for (const source of sources) {
     if (!source.markup) {
       scripts.set(source.path.replace(/\\/g, '/'), {
-        source, text: source.text, base: 0, start: 0, end: source.text.length,
+        source, text: source.text, base: 0, start: 0, end: source.text.length, serverTags: [],
       });
       continue;
     }
@@ -47,13 +48,13 @@ export function withJavaScriptProject<T>(
       const text = prefix + region.projectedText + suffix;
       scripts.set(source.path.replace(/\\/g, '/') + '.' + region.documentStart + '.js', {
         source, text, base: region.documentStart - prefix.length,
-        start: region.documentStart, end: region.documentEnd,
+        start: region.documentStart, end: region.documentEnd, serverTags: region.serverTags,
       });
     }
   }
   const active = [...scripts].find(([, script]) =>
     script.source.path === sourcePath && offset >= script.start && offset <= script.end &&
-    (offset === script.end || script.text[offset - script.base] === script.source.text[offset]));
+    !script.serverTags.some(tag => offset >= script.start + tag.start && offset < script.start + tag.end));
   if (!active) {
     return undefined;
   }
@@ -81,7 +82,7 @@ export function withJavaScriptProject<T>(
       const start = script.base + span.start;
       const end = start + span.length;
       if (start < script.start || end > script.end ||
-          script.source.text.slice(start, end) !== script.text.slice(span.start, span.start + span.length)) {
+          script.serverTags.some(tag => start < script.start + tag.end && end > script.start + tag.start)) {
         return undefined;
       }
       return { path: script.source.path, start, end };

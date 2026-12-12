@@ -6,12 +6,13 @@ export type { EmbeddedLanguage } from '../parser/embedded/types';
 
 export type EmbeddedProjectionRegion = EmbeddedRegion & {
   projectedText: string;
+  serverTags: { start: number; end: number }[];
 };
 
-export function projectAspxEmbeddedRegions(documentText: string): EmbeddedProjectionRegion[] {
-  return parseAspxEmbeddedRegions(documentText).map(region => ({
+export function projectAspxEmbeddedRegions(documentText: string, unclosedServerTag?: (start: number) => void): EmbeddedProjectionRegion[] {
+  return parseAspxEmbeddedRegions(documentText, { unclosedServerTag }).map(region => ({
     ...region,
-    projectedText: sanitizeServerTags(region.originalText, region.language),
+    ...sanitizeServerTags(region.originalText, region.language),
   }));
 }
 
@@ -19,9 +20,10 @@ export function toDocumentOffset(region: EmbeddedProjectionRegion, projectedOffs
   return region.documentStart + projectedOffset;
 }
 
-function sanitizeServerTags(text: string, language: EmbeddedLanguage): string {
+function sanitizeServerTags(text: string, language: EmbeddedLanguage) {
   let output = '';
   let cursor = 0;
+  const serverTags = [];
 
   while (cursor < text.length) {
     const tagStart = text.indexOf('<%', cursor);
@@ -37,9 +39,10 @@ function sanitizeServerTags(text: string, language: EmbeddedLanguage): string {
     const seed = tagEnd === undefined ? '' : getPlaceholderSeed(tagText, language);
     output += buildPaddedReplacement(tagText, seed, !seed && !tagText.startsWith('<%--'));
     cursor = tagEnd ?? text.length;
+    serverTags.push({ start: tagStart, end: cursor });
   }
 
-  return output;
+  return { projectedText: output, serverTags };
 }
 
 function getPlaceholderSeed(tagText: string, language: EmbeddedLanguage): string {
@@ -57,22 +60,6 @@ function getPlaceholderSeed(tagText: string, language: EmbeddedLanguage): string
 
 function buildPaddedReplacement(original: string, seed: string, preserveLineEndings: boolean): string {
   // Newlines in a server expression are not part of the client literal it appears inside.
-  const chars = original.replace(preserveLineEndings ? /[^\r\n]/g : /[\s\S]/g, ' ').split('');
-  if (!seed) {
-    return chars.join('');
-  }
-
-  let targetIndex = 0;
-  for (const char of seed) {
-    while (targetIndex < chars.length && (chars[targetIndex] === '\r' || chars[targetIndex] === '\n')) {
-      targetIndex++;
-    }
-    if (targetIndex >= chars.length) {
-      break;
-    }
-    chars[targetIndex] = char;
-    targetIndex++;
-  }
-
-  return chars.join('');
+  if (preserveLineEndings) return original.replace(/[^\r\n]/g, ' ');
+  return seed.slice(0, original.length).padEnd(original.length);
 }

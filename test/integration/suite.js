@@ -1,4 +1,4 @@
-﻿const assert = require('node:assert/strict');
+const assert = require('node:assert/strict');
 const vscode = require('vscode');
 
 exports.run = async function () {
@@ -42,6 +42,11 @@ exports.run = async function () {
   await definition('Default.aspx', 'masterFunction();', 'Layout.master', 'masterFunction() {');
   await definition('Default.aspx', 'controlFunction();', 'Widget.ascx', 'controlFunction() {');
   await definition('site.js', 'pageFunction();', 'Default.aspx', 'pageFunction() {');
+  const declared = await location('site.js', 'external()');
+  const externalUse = await location('Default.aspx', 'external();');
+  const externalRefs = await vscode.commands.executeCommand('vscode.executeReferenceProvider', declared.uri, declared.position);
+  assert.ok(externalRefs.some(item => item.uri.toString() === externalUse.uri.toString() &&
+    item.range.start.isEqual(externalUse.position)));
   await definition('Default.aspx', 'Layout.master', 'Layout.master', '<%@');
   await definition('Default.aspx', 'Widget.ascx', 'Widget.ascx', '<%@');
   await definition('Default.aspx', 'ui:Widget', 'Widget.ascx', '<%@');
@@ -56,6 +61,43 @@ exports.run = async function () {
   const ambiguous = await location('Shared.js', 'ambiguous');
   assert.deepEqual(await vscode.commands.executeCommand('vscode.executeDefinitionProvider',
     ambiguous.uri, ambiguous.position), []);
+  const sharedReferences = await vscode.commands.executeCommand('vscode.executeReferenceProvider', ambiguous.uri, ambiguous.position);
+  assert.ok(sharedReferences.every(item => !item.uri.path.endsWith('.aspx')));
+
+  const tracked = await location('tracked.js', 'trackedHandler');
+  const oldPage = vscode.Uri.joinPath(root, 'Added.aspx');
+  const movedPage = vscode.Uri.joinPath(root, 'Renamed.aspx');
+  const dynamicPage = '<script src="tracked.js"></script>\r\n<script>/*😀*/ function trackedHandler() {}</script>';
+  async function waitForTracked(uri, line) {
+    await waitFor(async () => {
+      const locations = await vscode.commands.executeCommand('vscode.executeDefinitionProvider', tracked.uri, tracked.position);
+      if (!uri) return locations.length === 0;
+      const hit = locations[0];
+      return locations.length === 1 && (hit.targetUri ?? hit.uri).toString() === uri.toString() &&
+        (hit.targetSelectionRange ?? hit.range).start.isEqual(new vscode.Position(line, dynamicPage.split('\n')[1].indexOf('trackedHandler')));
+    }, 'tracked.js definition after workspace change', 80, 100);
+  }
+  await vscode.workspace.fs.writeFile(oldPage, Buffer.from(dynamicPage));
+  await waitForTracked(oldPage, 1);
+  await vscode.workspace.fs.rename(oldPage, movedPage);
+  await waitForTracked(movedPage, 1);
+  await vscode.workspace.openTextDocument(movedPage);
+  const insertLine = new vscode.WorkspaceEdit();
+  insertLine.insert(movedPage, new vscode.Position(0, 0), '\n');
+  assert.ok(await vscode.workspace.applyEdit(insertLine));
+  await waitForTracked(movedPage, 2);
+  const disconnect = new vscode.WorkspaceEdit();
+  disconnect.replace(movedPage, new vscode.Range(1, 13, 1, 23), 'another.js');
+  assert.ok(await vscode.workspace.applyEdit(disconnect));
+  await waitForTracked(undefined);
+  const movedDoc = await vscode.workspace.openTextDocument(movedPage);
+  const reconnect = new vscode.WorkspaceEdit();
+  reconnect.replace(movedPage, new vscode.Range(1, 13, 1, 23), 'tracked.js');
+  assert.ok(await vscode.workspace.applyEdit(reconnect));
+  assert.ok(await movedDoc.save());
+  await waitForTracked(movedPage, 2);
+  await vscode.workspace.fs.delete(movedPage);
+  await waitForTracked(undefined);
 
   const inline = await location('Default.aspx', 'pageFunction();');
   const hover = await vscode.commands.executeCommand('vscode.executeHoverProvider', inline.uri, inline.position);
@@ -98,6 +140,7 @@ exports.run = async function () {
       const runtime = vscode.extensions.getExtension('ms-dotnettools.vscode-dotnet-runtime');
       const csharp = vscode.extensions.getExtension('ms-dotnettools.csharp');
       assert.ok(runtime && csharp);
+      console.log('Testing C# ' + csharp.packageJSON.version + ' and .NET Runtime ' + runtime.packageJSON.version);
       await runtime.activate();
       await csharp.activate();
       const target = vscode.Uri.joinPath(root, 'Default.aspx.cs');
@@ -111,7 +154,30 @@ exports.run = async function () {
     await definition('Default.aspx', 'TitleText', 'Default.aspx.cs', 'TitleText');
     await definition('Default.aspx', 'HeaderText', 'Default.aspx.cs', 'HeaderText');
     await definition('Default.aspx.cs', 'this.Save', 'Default.aspx', 'Save"', 5);
+    const alias = vscode.Uri.joinPath(root, 'SharedCode.aspx');
+    await vscode.workspace.fs.writeFile(alias, Buffer.from(
+      '<%@ Page CodeFile="Default.aspx.cs" Inherits="SitePage" %>\n<asp:Button runat="server" ID="Save" />'));
+    await vscode.commands.executeCommand('webformsHelper.refreshRelationships');
+    const control = await location('Default.aspx.cs', 'this.Save', 5);
+    assert.deepEqual(await vscode.commands.executeCommand('vscode.executeDefinitionProvider', control.uri, control.position), []);
+    await vscode.workspace.fs.delete(alias);
+    await vscode.commands.executeCommand('webformsHelper.refreshRelationships');
+    await definition('Default.aspx.cs', 'this.Save', 'Default.aspx', 'Save"', 5);
     await definition('Application.aspx.cs', 'this.Apply', 'Application.aspx.designer.cs', 'Apply;', 5);
+    if (realCSharp) {
+      if (!process.env.WEBFORMS_LOOSE_WEBSITE) {
+        const part = await location('Members.aspx.cs', 'return OtherPart', 7);
+        await waitFor(async () => (await vscode.commands.executeCommand('vscode.executeDefinitionProvider',
+          part.uri, part.position)).length > 0, 'Roslyn project binding across the partial class', 120, 500);
+        await definition('Members.aspx.cs', 'return OtherPart', 'MembersPart.cs', 'OtherPart;', 7);
+        await definition('Members.aspx.cs', 'return Inherited', 'Parent.cs', 'Inherited;', 7);
+      }
+      for (const name of ['Inherited', 'OtherPart', 'Choose', 'NeedsArgument']) {
+        const expression = await location('Members.aspx', name);
+        assert.deepEqual(await vscode.commands.executeCommand('vscode.executeDefinitionProvider',
+          expression.uri, expression.position), [], name + ' must not resolve to an unverified declaration');
+      }
+    }
   } finally {
     symbols?.dispose();
   }

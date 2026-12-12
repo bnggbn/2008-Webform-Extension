@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import { loadSettings } from './config/settings';
 import { DiagnosticEngine } from './diagnostics/diagnosticEngine';
-import { logOutput } from './logging/outputChannel';
+import { getOutputChannel, logOutput } from './logging/outputChannel';
 import { EmbeddedJavaScriptDefinitionProvider } from './navigation/embeddedJavaScriptDefinitionProvider';
 import { EmbeddedJavaScriptDocumentSymbolProvider } from './navigation/embeddedJavaScriptDocumentSymbolProvider';
 import { EmbeddedWebProvider } from './navigation/embeddedWebProvider';
@@ -14,6 +14,7 @@ import { FileWatcher } from './scanner/fileWatcher';
 import { WorkspaceScanner } from './scanner/workspaceScanner';
 
 export function activate(context: vscode.ExtensionContext): void {
+  context.subscriptions.push(getOutputChannel());
   logOutput('Activating extension.');
   const settings = loadSettings();
   const scanner = new WorkspaceScanner(settings);
@@ -84,14 +85,11 @@ export function activate(context: vscode.ExtensionContext): void {
   );
 
   context.subscriptions.push(watcher);
+  context.subscriptions.push(treeProvider);
   context.subscriptions.push(diagnostics);
 
   void scanner.refresh().then(() => {
     logOutput('Initial workspace scan completed. Running diagnostics refresh.');
     diagnostics.refreshAll();
   });
-}
-
-export function deactivate(): void {
-  // no-op
 }

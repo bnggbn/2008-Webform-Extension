@@ -56,20 +56,20 @@
     "aspInlineExpression": {
       "name": "meta.embedded.block.asp.expression",
       "begin": "<%[ \t]*[=:#$]",
-      "end": "%>",
+      "end": "(?i)%>|^(?=[ \\t]*</(?:script|style)\\s*>)",
       "contentName": "source.cs",
       "patterns": [{ "include": "source.cs" }]
     },
     "aspBlock": {
       "name": "meta.embedded.block.asp",
       "begin": "<%(?!--|@|[ \t]*[=:#$])",
-      "end": "%>",
+      "end": "(?i)%>|^(?=[ \\t]*</(?:script|style)\\s*>)",
       "contentName": "source.cs",
       "patterns": [{ "include": "source.cs" }]
     },
     "serverScriptBlock": {
       "name": "meta.element.script.html",
-      "begin": "(?i)(<)(script)\\b(?=[^>]*\\brunat\\s*=\\s*(?:\"server\"|'server'|server(?=\\s|>)))[^>]*(>)",
+      "begin": "(?i)(<)(script)\\b(?:<%--.*?--%>|<%.*?%>|\"(?:<%.*?%>|[^\"<])*\"|'(?:<%.*?%>|[^'<])*'|[^>\"'<])*?\\s+runat\\s*=\\s*(?:\"server\"|'server'|server(?=\\s|>))(?:<%--.*?--%>|<%.*?%>|\"(?:<%.*?%>|[^\"<])*\"|'(?:<%.*?%>|[^'<])*'|[^>\"'<])*(>)",
       "beginCaptures": {
         "1": {
           "name": "punctuation.definition.tag.begin.html"
@@ -117,40 +117,9 @@
       },
       "contentName": "source.js.embedded.html",
       "patterns": [
-        {
-          "comment": "JS regex literal containing ASP; treat as opaque to prevent ASP patterns from matching inside.",
-          "begin": "/(?=[^/\\n]*<%)",
-          "end": "/[gimsuy]*",
-          "name": "string.regexp.js",
-          "patterns": [
-            { "match": "[^/\\\\]+|\\\\." }
-          ]
-        },
         { "include": "#aspComment" },
         { "include": "#aspInlineExpression" },
         { "include": "#aspBlock" },
-        {
-          "comment": "Single-quoted JS string containing ASP; parse ASP first and scope only non-ASP text as string.",
-          "begin": "'(?=[^'\\n]*<%)",
-          "end": "'",
-          "patterns": [
-            { "include": "#aspComment" },
-            { "include": "#aspInlineExpression" },
-            { "include": "#aspBlock" },
-            { "match": "[^<'\\n]+", "name": "string.quoted.single.js" }
-          ]
-        },
-        {
-          "comment": "Double-quoted JS string containing ASP; parse ASP first and scope only non-ASP text as string.",
-          "begin": "\"(?=[^\"\\n]*<%)",
-          "end": "\"",
-          "patterns": [
-            { "include": "#aspComment" },
-            { "include": "#aspInlineExpression" },
-            { "include": "#aspBlock" },
-            { "match": "[^<\"\\n]+", "name": "string.quoted.double.js" }
-          ]
-        },
         { "include": "source.js" }
       ]
     },
@@ -174,26 +143,6 @@
         { "include": "#aspComment" },
         { "include": "#aspInlineExpression" },
         { "include": "#aspBlock" },
-        {
-          "begin": "'(?=[^'\\n]*<%)",
-          "end": "'",
-          "patterns": [
-            { "include": "#aspComment" },
-            { "include": "#aspInlineExpression" },
-            { "include": "#aspBlock" },
-            { "match": "[^<'\\n]+", "name": "string.quoted.single.css" }
-          ]
-        },
-        {
-          "begin": "\"(?=[^\"\\n]*<%)",
-          "end": "\"",
-          "patterns": [
-            { "include": "#aspComment" },
-            { "include": "#aspInlineExpression" },
-            { "include": "#aspBlock" },
-            { "match": "[^<\"\\n]+", "name": "string.quoted.double.css" }
-          ]
-        },
         { "include": "source.css" }
       ]
     },

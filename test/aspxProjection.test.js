@@ -351,3 +351,27 @@ test('reports an incomplete markup server expression outside script or style', (
   assert.equal(diagnostic.start, text.indexOf('<%'));
   assert.match(diagnostic.message, /'%>' expected/);
 });
+
+test('maps shadowed parameter and variable declarations and offers scoped completions', () => {
+  const { withJavaScriptProject } = require('../dist/services/embedded/javascript/javaScriptProject');
+  const text = [
+    '<script>var value; function use(value) { let localValue = value; return localValue; }</script>',
+    '<script>/*😀*/ value;</script>',
+  ].join('\r\n');
+  const source = { path: '/scoped.aspx', text, markup: true };
+  function definition(at) {
+    return withJavaScriptProject([source], source.path, at, (service, file, pos, map) =>
+      service.getDefinitionAtPosition(file, pos).map(item => map(item.fileName, item.textSpan).start));
+  }
+  assert.deepEqual(definition(text.indexOf('= value') + 2), [text.indexOf('(value') + 1]);
+  assert.deepEqual(definition(text.indexOf('return local') + 7), [text.indexOf('let local') + 4]);
+  assert.deepEqual(definition(text.lastIndexOf('value')), [text.indexOf('var value') + 4]);
+  const localReferences = withJavaScriptProject([source], source.path, text.indexOf('let local') + 4,
+    (service, file, pos, map) => service.findReferences(file, pos).flatMap(item => item.references)
+      .map(item => map(item.fileName, item.textSpan).start).sort((a, b) => a - b));
+  assert.deepEqual(localReferences, [text.indexOf('let local') + 4, text.indexOf('return local') + 7]);
+  const completions = at => withJavaScriptProject([source], source.path, at, (service, file, pos) =>
+    service.getCompletionsAtPosition(file, pos, {}).entries.map(entry => entry.name));
+  assert.ok(completions(text.indexOf('return local') + 7).includes('localValue'));
+  assert.ok(!completions(text.lastIndexOf('value')).includes('localValue'));
+});

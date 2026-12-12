@@ -31,6 +31,7 @@ exports.checkScopes = async function () {
   let state = textmate.INITIAL;
   function at(line, marker) {
     const result = grammar.tokenizeLine(line, state);
+    assert.equal(result.stoppedEarly, false, line);
     state = result.ruleStack;
     const offset = line.indexOf(marker);
     const token = result.tokens.find(item => item.startIndex <= offset && offset < item.endIndex);
@@ -55,9 +56,38 @@ exports.checkScopes = async function () {
   const server = at('<script runat="server">protected void Load() { }</script>', 'protected');
   assert.ok(server.includes('meta.embedded.block.asp') &&
     server.some(scope => scope.endsWith('.cs')), server.join(', '));
+  assert.ok(at('<script data-v="<%= F("a>b") %>" runat="server">protected int x;</script>', 'protected')
+    .includes('meta.embedded.block.asp'));
+  assert.ok(at('<script data-v="fake runat=\'server\'">function client(){}</script>', 'function')
+    .includes('source.js.embedded.html'));
   const template = at('<script>let s = `<%= Member %>\x24{1}`;</script>', 'Member');
   assert.ok(template.includes('source.cs'), template.join(', '));
   const html = at('<div>text</div>', 'text');
   assert.ok(!html.some(scope => scope.startsWith('source.')), html.join(', '));
+  const clean = state;
+  function recovered(line, marker, scope) {
+    assert.ok(at(line, marker).includes(scope), marker);
+    assert.ok(state.equals(clean), 'scope escaped into next line: ' + line);
+  }
+  at('<script>', 'script');
+  assert.ok(at('let quotient = value / <%= Divisor %>;', 'Divisor').includes('source.cs'));
+  assert.ok(at(String.raw`const pattern = /a\/<%= Tail %>/g;`, 'Tail').includes('string.regexp.js'));
+  const escaped = at(String.raw`const quoted = "<%= Member %> before \" after";`, 'after');
+  assert.ok(escaped.some(scope => scope.startsWith('string.quoted.double')), escaped.join(', '));
+  assert.ok(at('function valid() {}', 'function').some(scope => scope.startsWith('storage.')));
+  recovered('</script>', 'script', 'entity.name.tag.script.html');
+  assert.ok(at('<%-- %> <script>😀', 'script').includes('comment.block.asp'));
+  recovered('--%><div>after</div>', 'after', 'text.html.webforms');
+  assert.ok(at('<!-- <script>unfinished', 'script').some(scope => scope.startsWith('comment.')));
+  recovered('--><div>after</div>', 'after', 'text.html.webforms');
+  at('<ui:Widget Title="<%= Format(', 'Format');
+  assert.ok(at('  "內層😀", "x>y") %>" />', '內層').includes('source.cs'));
+  assert.ok(state.equals(clean));
+  recovered('<style>.a{color:<%= Shade %>}</style>', 'Shade', 'source.cs');
+  at('<script>const value = <%= Unfinished', 'Unfinished');
+  recovered('</script>', 'script', 'entity.name.tag.script.html');
+  for (let index = 0; index < 1000; index++) {
+    recovered('<ui:Row ID="R' + index + '" runat="server" />', 'ui:Row', 'entity.name.tag.html');
+  }
   registry.dispose();
 };

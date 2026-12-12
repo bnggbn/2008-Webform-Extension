@@ -36,3 +36,7 @@ npm.cmd audit --omit=dev
 
 設定 `WEBFORMS_VSIX` 為套件路徑時，整合測試會將 VSIX 安裝到暫存設定檔，並測試已安裝的版本。
 設定 `WEBFORMS_CSHARP_EXTENSION_PATHS` 時，測試會啟用指定的本機 Microsoft C# 與 .NET Runtime 擴充功能。Windows 路徑以分號分隔，Linux 和 macOS 以冒號分隔。一般 CI 測試使用文件符號測試 Provider。
+
+真實 C# 測試會將兩個擴充功能複製到隔離環境。預設建立 SDK 專案與方案；設定 `WEBFORMS_LOOSE_WEBSITE=1` 可測試無專案檔的 WebSite，或設定 `WEBFORMS_LEGACY_APPLICATION=1` 測試明列來源檔的 .NET Framework 3.5 專案。兩種專案測試也會檢查 Roslyn 能否在 C# 檔案之間解析繼承及 partial class。
+
+量測大型工作區時，設定 `WEBFORMS_BENCH_PAGES=500` 後執行相同整合測試指令。測試建立暫存頁面、Master、User Control、外部 JS 與 Code Behind，並輸出實際 Provider 查詢時間及 Extension Host 的 heap 用量。

@@ -17,6 +17,7 @@ export class WebFormsCSharpDefinitionProvider implements vscode.DefinitionProvid
     const offset = document.offsetAt(position);
     let member: string | undefined;
     let method = false;
+    let invocation = false;
     parseAspxEmbeddedRegions(text, { tag: tag => {
       if (offset < tag.start || offset >= tag.end || readAttribute(tag.raw, 'runat')?.toLowerCase() !== 'server') {
         return;
@@ -36,6 +37,7 @@ export class WebFormsCSharpDefinitionProvider implements vscode.DefinitionProvid
       const expression = findDirectExpression(text, offset);
       member = expression?.name;
       method = expression?.method ?? false;
+      invocation = method;
     }
     if (!member) {
       return undefined;
@@ -46,12 +48,19 @@ export class WebFormsCSharpDefinitionProvider implements vscode.DefinitionProvid
       return undefined;
     }
     const uri = vscode.Uri.file(code);
+    if (!await isFile(uri)) return undefined;
+    const codeDocument = await vscode.workspace.openTextDocument(uri);
     const matches = (await findClasses(uri, directive.inherits)).flatMap(symbol =>
-      symbol.children.filter(child => child.name.split('(')[0] === member &&
+      symbol.children.filter(child => codeDocument.getText(child.selectionRange) === member &&
         (method ? child.kind === vscode.SymbolKind.Method :
           child.kind === vscode.SymbolKind.Field || child.kind === vscode.SymbolKind.Property))
-        .map(child => child.selectionRange));
-    return matches.length === 1 ? new vscode.Location(uri, matches[0]) : undefined;
+    );
+    if (matches.length !== 1) return undefined;
+    const match = matches[0];
+    if (invocation && !/^\s*\(\s*\)/.test(codeDocument.getText(new vscode.Range(match.selectionRange.end, match.range.end)))) {
+      return undefined;
+    }
+    return new vscode.Location(uri, match.selectionRange);
   }
 
   private async findControl(document: vscode.TextDocument, position: vscode.Position): Promise<vscode.Location | undefined> {
@@ -75,7 +84,7 @@ export class WebFormsCSharpDefinitionProvider implements vscode.DefinitionProvid
     }
     const classes = await findClasses(document.uri, entry.inherits);
     const owner = classes.find(symbol => symbol.range.contains(position));
-    if (!owner || owner.children.some(child => child.name.split('(')[0] === name ||
+    if (!owner || owner.children.some(child => document.getText(child.selectionRange) === name ||
         child.kind === vscode.SymbolKind.Class && child.range.contains(position))) {
       return undefined;
     }
@@ -84,16 +93,10 @@ export class WebFormsCSharpDefinitionProvider implements vscode.DefinitionProvid
         return undefined;
       }
       const designer = vscode.Uri.file(entry.designerPath);
-      try {
-        await vscode.workspace.fs.stat(designer);
-      } catch (error) {
-        if (error instanceof vscode.FileSystemError && error.code === 'FileNotFound') {
-          return undefined;
-        }
-        throw error;
-      }
+      if (!await isFile(designer)) return undefined;
+      const designerDocument = await vscode.workspace.openTextDocument(designer);
       const fields = (await findClasses(designer, entry.inherits)).flatMap(symbol =>
-        symbol.children.filter(child => child.kind === vscode.SymbolKind.Field && child.name === name));
+        symbol.children.filter(child => child.kind === vscode.SymbolKind.Field && designerDocument.getText(child.selectionRange) === name));
       return fields.length === 1 ? new vscode.Location(designer, fields[0].selectionRange) : undefined;
     }
     if (!entry.codeFile) {
@@ -114,6 +117,15 @@ export class WebFormsCSharpDefinitionProvider implements vscode.DefinitionProvid
       }
     } });
     return matches.length === 1 && !hasTemplates ? new vscode.Location(markup.uri, matches[0]) : undefined;
+  }
+}
+
+async function isFile(uri: vscode.Uri): Promise<boolean> {
+  try {
+    return Boolean((await vscode.workspace.fs.stat(uri)).type & vscode.FileType.File);
+  } catch (error) {
+    if (error instanceof vscode.FileSystemError && error.code === 'FileNotFound') return false;
+    throw error;
   }
 }
 

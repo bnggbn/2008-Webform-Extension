@@ -1,7 +1,3 @@
-export function firstLine(text: string): string {
-  return text.split(/\r?\n/, 1)[0] || '';
-}
-
 export function positionAt(text: string, offset: number): { line: number; character: number } {
   let line = 0;
   let character = 0;

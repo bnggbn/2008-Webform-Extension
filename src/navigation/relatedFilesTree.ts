@@ -12,6 +12,10 @@ export class RelatedFilesTreeProvider implements vscode.TreeDataProvider<vscode.
     this.emitter.fire();
   }
 
+  dispose(): void {
+    this.emitter.dispose();
+  }
+
   getTreeItem(element: vscode.TreeItem): vscode.TreeItem {
     return element;
   }

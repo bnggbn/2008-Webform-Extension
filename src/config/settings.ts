@@ -7,11 +7,7 @@ export type CompatibilityProfile = 'vs2005' | 'vs2008' | 'vs2010' | 'vs2012' | '
 export type WebFormsSettings = {
   enableCodeLens: boolean;
   enableDiagnostics: boolean;
-  debug: {
-    embeddedLanguageLogs: boolean;
-  };
   includeGlobs: string[];
-  excludeGlobs: string[];
   excludeGlobsPattern: string;
   compatibility: {
     profile: CompatibilityProfile;
@@ -42,11 +38,7 @@ export function loadSettings(): WebFormsSettings {
   return {
     enableCodeLens: config.get<boolean>('enableCodeLens', true),
     enableDiagnostics: config.get<boolean>('enableDiagnostics', true),
-    debug: {
-      embeddedLanguageLogs: config.get<boolean>('debug.embeddedLanguageLogs', false),
-    },
     includeGlobs: config.get<string[]>('includeGlobs', DEFAULT_INCLUDE_GLOBS),
-    excludeGlobs,
     excludeGlobsPattern: `{${excludeGlobs.join(',')}}`,
     compatibility: {
       profile: config.get<CompatibilityProfile>('compatibility.profile', 'vs2008'),

@@ -4,6 +4,11 @@ All notable changes to **WebForms Helper for VS2008** will be documented in this
 
 ## [Unreleased]
 
+- Index page, master and registered control script links, including edits before save. Suppress ambiguous reverse references from a shared script.
+- Read C# member names from Roslyn selection ranges. Restrict simple method-call navigation to verified zero-argument declarations.
+- Share one markup projection across embedded diagnostics. Remove redundant string and regex interception rules and recover highlighting at an explicit closing script or style line.
+- Exercise installed providers with real C# extensions, filesystem changes, tokenizer stack recovery and generated large workspaces.
+
 - Resolve JavaScript definitions and references with TypeScript symbol binding across inline scripts, event attributes, and statically linked resources.
 - Add directive and User Control navigation and use the installed C# document symbol provider for direct member navigation.
 - Use the VS Code CSS language service for syntax diagnostics and add HTML/CSS completion and hover.

@@ -22,8 +22,9 @@ export function resolveWebFormEntry(filePath: string, directive?: DirectiveInfo)
       inherits: directive?.inherits,
       codeFile: directive?.codeFile,
       codeBehindDirective: directive?.codeBehindDirective,
-      serverControlIds: directive?.serverControlIds || [],
-      designerFieldNames: [],
+      scripts: directive?.scripts ?? [],
+      master: directive?.master,
+      controls: directive?.controls ?? [],
     };
   }
 
@@ -38,8 +39,7 @@ export function resolveWebFormEntry(filePath: string, directive?: DirectiveInfo)
       markupPath,
       codeBehindPath: filePath.endsWith('.designer.cs') ? filePath.replace(/\.designer\.cs$/i, '.cs') : filePath,
       designerPath: markupPath + '.designer.cs',
-      serverControlIds: [],
-      designerFieldNames: [],
+      scripts: [], controls: [],
     };
   }
 

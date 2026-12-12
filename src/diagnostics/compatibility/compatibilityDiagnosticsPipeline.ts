@@ -32,7 +32,7 @@ export class CompatibilityDiagnosticsPipeline {
     }
 
     const uri = vscode.Uri.file(filePath);
-    const text = this.tryReadFile(filePath);
+    const text = tryReadFile(filePath);
     if (text === undefined) {
       this.collection.delete(uri);
       return;
@@ -48,14 +48,6 @@ export class CompatibilityDiagnosticsPipeline {
     this.collection.set(uri, diagnostics);
   }
 
-  deleteFile(filePath: string): void {
-    if (!isRelevantCodeFile(filePath)) {
-      return;
-    }
-
-    this.collection.delete(vscode.Uri.file(filePath));
-  }
-
   private evaluateFile(filePath: string, text: string): vscode.Diagnostic[] {
     return this.rules
       .flatMap(rule => rule.evaluate({
@@ -66,7 +58,4 @@ export class CompatibilityDiagnosticsPipeline {
       .map(item => item.diagnostic);
   }
 
-  private tryReadFile(path: string): string | undefined {
-    return tryReadFile(path);
-  }
 }

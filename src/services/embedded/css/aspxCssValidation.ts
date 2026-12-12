@@ -11,8 +11,8 @@ export function createCssDocument(region: EmbeddedProjectionRegion) {
   return { document, stylesheet: cssService.parseStylesheet(document), prefixLength: prefix.length };
 }
 
-export function collectProjectedCssDiagnostics(documentText: string) {
-  return projectAspxEmbeddedRegions(documentText)
+export function collectProjectedCssDiagnostics(documentText: string, regions = projectAspxEmbeddedRegions(documentText)) {
+  return regions
     .filter(region => region.language === 'css')
     .flatMap(region => {
       const { document, stylesheet, prefixLength } = createCssDocument(region);

@@ -8,6 +8,7 @@ export type WebFormEntry = {
   inherits?: string;
   codeFile?: string;
   codeBehindDirective?: string;
-  serverControlIds: string[];
-  designerFieldNames: string[];
+  scripts: string[];
+  master?: string;
+  controls: string[];
 };

@@ -9,6 +9,8 @@ export class FileWatcher implements vscode.Disposable {
   private readonly changeDocumentSubscription: vscode.Disposable;
   private readonly openDocumentSubscription: vscode.Disposable;
 
+  private readonly closeDocumentSubscription: vscode.Disposable;
+
   constructor(
     private readonly scanner: WorkspaceScanner,
     private readonly diagnostics: DiagnosticEngine,
@@ -46,7 +48,15 @@ export class FileWatcher implements vscode.Disposable {
         return;
       }
 
+      if (isMarkupFile(event.document.fileName)) this.scanner.refreshFile(event.document.fileName);
       this.diagnostics.refreshFile(event.document.fileName);
+    });
+
+    this.closeDocumentSubscription = vscode.workspace.onDidCloseTextDocument(document => {
+      if (document.uri.scheme === 'file' && isMarkupFile(document.fileName)) {
+        this.scanner.refreshFile(document.fileName);
+        this.diagnostics.refreshFile(document.fileName);
+      }
     });
 
     // VS Code can restore editors before this watcher is wired.
@@ -59,6 +69,7 @@ export class FileWatcher implements vscode.Disposable {
   }
 
   dispose(): void {
+    this.closeDocumentSubscription.dispose();
     this.changeDocumentSubscription.dispose();
     this.openDocumentSubscription.dispose();
     this.watcher.dispose();

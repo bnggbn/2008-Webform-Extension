@@ -1,5 +1,6 @@
 ﻿import { parseAspxEmbeddedRegions } from '../parser/embedded/embeddedRegionParser';
 import { serverTagEnd } from '../parser/embedded/htmlOpenTagParser';
+import { EmbeddedRegion } from '../parser/embedded/types';
 
 type ServerTagDiagnostic = {
   start: number;
@@ -7,7 +8,7 @@ type ServerTagDiagnostic = {
   message: string;
 };
 
-export function collectProjectedAspxServerTagDiagnostics(documentText: string): ServerTagDiagnostic[] {
+export function collectProjectedAspxServerTagDiagnostics(documentText: string, parsedRegions?: EmbeddedRegion[], unclosed: number[] = []): ServerTagDiagnostic[] {
   const diagnostics: ServerTagDiagnostic[] = [];
   function report(start: number): void {
     const comment = documentText.startsWith('<%--', start);
@@ -17,7 +18,8 @@ export function collectProjectedAspxServerTagDiagnostics(documentText: string): 
       message: comment ? "'--%>' expected to close ASP comment." : "'%>' expected to close ASP server tag.",
     });
   }
-  const regions = parseAspxEmbeddedRegions(documentText, { unclosedServerTag: report });
+  const regions = parsedRegions ?? parseAspxEmbeddedRegions(documentText, { unclosedServerTag: report });
+  unclosed.forEach(report);
   for (const region of regions) {
     const text = region.originalText;
     let index = 0;
